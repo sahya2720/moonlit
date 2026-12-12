@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useFrameworkReady } from '@/hooks/useFrameworkReady';
-import type { AreaScope, AshaWorker, ChatMessage, Household, LangCode, Referral, Visit } from '@/types';
+import type { AreaScope, AshaWorker, ChatMessage, Household, LangCode, Referral, Visit, VoiceLangCode } from '@/types';
 import { households as seedHouseholds } from '@/data/households';
 import { initialReferrals } from '@/data/referrals';
 import { initialVisits } from '@/data/visits';
@@ -43,6 +43,7 @@ interface PersistedStoreState {
   areaScope?: AreaScope;
   voiceInputEnabled?: boolean;
   readAloudEnabled?: boolean;
+  voiceLanguage?: VoiceLangCode;
   lastSyncTime?: string | null;
   localHouseholds?: Record<string, Household>;
   pendingHouseholdIds?: string[];
@@ -89,6 +90,8 @@ export interface AppStore {
   setVoiceInputEnabled: (enabled: boolean) => void;
   readAloudEnabled: boolean;
   setReadAloudEnabled: (enabled: boolean) => void;
+  voiceLanguage: VoiceLangCode;
+  setVoiceLanguage: (lang: VoiceLangCode) => void;
   households: Household[];
   scopedHouseholds: Household[];
   addHousehold: (h: Household) => void;
@@ -183,6 +186,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [areaScope, setAreaScope] = useState<AreaScope>('my_villages');
   const [voiceInputEnabled, setVoiceInputEnabled] = useState<boolean>(true);
   const [readAloudEnabled, setReadAloudEnabled] = useState<boolean>(false);
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLangCode>('auto');
   const [households, setHouseholds] = useState<Household[]>(seedHouseholds);
   const [visits, setVisits] = useState<Visit[]>(initialVisits);
   const [referrals, setReferrals] = useState<Referral[]>(initialReferrals);
@@ -317,6 +321,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (typeof saved.readAloudEnabled === 'boolean') {
           setReadAloudEnabled(saved.readAloudEnabled);
         }
+        if (
+          saved.voiceLanguage === 'auto' ||
+          saved.voiceLanguage === 'en' ||
+          saved.voiceLanguage === 'te' ||
+          saved.voiceLanguage === 'hi'
+        ) {
+          setVoiceLanguage(saved.voiceLanguage);
+        }
         if (saved.lastSyncTime) {
           const parsed = new Date(saved.lastSyncTime);
           if (!Number.isNaN(parsed.getTime())) setLastSyncTime(parsed);
@@ -347,6 +359,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       areaScope,
       voiceInputEnabled,
       readAloudEnabled,
+      voiceLanguage,
       lastSyncTime: lastSyncTime ? lastSyncTime.toISOString() : null,
       localHouseholds,
       pendingHouseholdIds,
@@ -368,6 +381,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     areaScope,
     voiceInputEnabled,
     readAloudEnabled,
+    voiceLanguage,
     lastSyncTime,
     localHouseholds,
     pendingHouseholdIds,
@@ -801,6 +815,8 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setVoiceInputEnabled,
       readAloudEnabled,
       setReadAloudEnabled,
+      voiceLanguage,
+      setVoiceLanguage,
       households,
       scopedHouseholds,
       addHousehold,
@@ -842,6 +858,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       endSession,
       voiceInputEnabled,
       readAloudEnabled,
+      voiceLanguage,
       households,
       scopedHouseholds,
       addHousehold,

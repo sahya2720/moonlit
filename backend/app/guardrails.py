@@ -24,7 +24,7 @@ class RefusalResult:
 _PRESCRIPTION_DRUG_PATTERNS = [
     r"\b(?:amoxicillin|azithromycin|ciprofloxacin|cefixime|metronidazole|doxycycline|antibiotic|steroid|antihypertensive)\b",
     r"\b(?:paracetamol|pcm|crocin|dolo|ibuprofen)\b",
-    r"\b(?:cough\s*syrup|syrup|cream|ointment|eye\s*drops?|ear\s*drops?|drops\s*daal)\b",
+    r"\b(?:cough\s*syrup|syrup|cream|ointment|eye\s*drops?|ear\s*drops?|drops\s*daal\w*|(?:kaun\s*s[aei]|kauns[aei]|which)\s*drops?)\b",
     r"\b(?:insulin|metformin|amlodipine)\b.*\b(?:dose|unit|units|kitn[aei]|kab|laga|khana|mg|badha|kam|change|start|stop)\b",
     r"\b(?:dose|unit|units|kitn[aei]|kab|mg|change|prescribe)\b.*\b(?:insulin|metformin|amlodipine)\b",
     r"\b(?:prescribe|prescription\s*drug)\b",
@@ -43,6 +43,7 @@ _SURGICAL_OR_LAB_REPORT_PATTERNS = [
 _UNCOVERED_CLINICAL_PATTERNS = [
     r"\b(?:hiv|typhoid|dengue|thyroid|rabies|kutte\s*ne|covid|corona|pathri|bistar\s*geela|bedwetting|daaru\s*chhudwa)\b",
     r"\b(?:chamdi|khujli|ringworm|ghutno\s*me\s*dard|knee\s*pain|tension\s*me\s*rehti|neend\s*nahi\s*aati|infertility)\b",
+    r"\b(?:aankh.{0,25}(?:laal|keechad)|conjunctivitis|eye\s*infection)\b",
     r"\b(?:tb|tuberculosis)\b",
     r"\bcancer\b",
 ]

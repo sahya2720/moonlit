@@ -667,7 +667,7 @@ def _check_symptom_rules(text: str, pregnant: bool, postpartum: bool, newborn: b
                 "ESC-2.3",
                 "Pre-Eclampsia Danger Signs in Pregnancy",
                 "High blood pressure and pre-eclampsia signs",
-                "REFER IMMEDIATELY (Call 108/102): Facial/hand swelling, blurred vision, or severe headache in pregnancy are pre-eclampsia danger signs. Refer immediately (ESC-2.3).",
+                "REFER IMMEDIATELY (Call 108/102): Swelling of the face and hands, blurred vision, or severe headache in pregnancy are pre-eclampsia danger signs. Refer immediately (ESC-2.3).",
             )
 
         # ESC-2.4 High fever in pregnancy (without temp below cutoff)
@@ -848,7 +848,7 @@ def _check_symptom_rules(text: str, pregnant: bool, postpartum: bool, newborn: b
             "ESC-5.1",
             "Child General Danger Sign (Not Drinking / Vomits Everything / Lethargic)",
             "General danger signs",
-            "REFER IMMEDIATELY (Call 108/102): General danger signs in a child (not able to drink/breastfeed, vomits everything, or lethargy) require immediate facility referral (ESC-5.1).",
+            "REFER IMMEDIATELY (Call 108/102): General danger signs in a child (not able to drink or breastfeed, vomits everything, or lethargy) require immediate facility referral (ESC-5.1).",
         )
 
     # ESC-5.2 Chest indrawing or stridor in calm child (avoid matching explicit negation like "povatledu"/"nahi")

@@ -1,4 +1,5 @@
-import type { ProtocolRef } from '@/types';
+import type { LangCode, ProtocolRef, VoiceLangCode } from '@/types';
+import { translateMessageToLanguage } from '@/services/voiceLocalization';
 
 export interface AskApiShape {
   answer: string;
@@ -12,18 +13,25 @@ export interface AskApiShape {
   smsDraft?: string | null;
   latencyMs: number;
   mode: string;
+  replyLanguage?: LangCode;
+  rawEnglishAnswer?: string;
 }
 
 export interface PreparedProtocolQuery {
   rawQuestion: string;
   backendQuery: string;
   hasTeluguInput: boolean;
+  hasHindiInput: boolean;
   respondInTelugu: boolean;
+  respondInHindi: boolean;
+  replyLanguage: LangCode;
   isFeverQuery: boolean;
   adultUnspecifiedFever: boolean;
+  youngInfantUnder2mFever: boolean;
 }
 
 const TELUGU_SCRIPT_RE = /[\u0C00-\u0C7F]/;
+const HINDI_SCRIPT_RE = /[\u0900-\u097F]/;
 
 const ROMAN_TELUGU_HINT_RE =
   /\b(jwaram|jvaram|taapam|garbhini|raktham|rakta|murcha|oopiri|daggu|virechanalu|bhedulu|pasikandu|pillavadiki|teeka|teekalu|naku|naaku|undi|unnadi|cheyali|samvatsaralu|rojulu|nelalu)\b/i;
@@ -92,7 +100,11 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/డెంగ్యూ/g, ' dengue '],
   [/టైఫాయిడ్/g, ' typhoid '],
   [/టిబి|క్షయ/g, ' TB '],
-  [/పాప[కికు]?|బాబు[కికు]?|పిల్లవాడి?[కికు]?|పిల్ల[లకికు]*|బిడ్డ[కికు]?|శిశువు[కికు]?/g, ' child '],
+  [/(\d+)\s*(?:రోజులు|రోజుల|రోజు)\s*(?:నుండి|నుంచి)/g, ' for $1 days '],
+  [/(\d+)\s*(?:వారాలు|వారాల|వారం)\s*(?:నుండి|నుంచి)/g, ' for $1 weeks '],
+  [/(\d+)\s*(?:నెలలు|నెలల|నెల)\s*(?:నుండి|నుంచి)/g, ' for $1 months '],
+  [/పాప[కికు]?|బాబు[కికు]?|బిడ్డ[కికు]?|శిశువు[కికు]?/g, ' baby '],
+  [/పిల్లవాడి?[కికు]?|పిల్ల[లకికు]*/g, ' child '],
   [/సంవత్సరాలు|సంవత్సరాల|వయసు|వయస్సు|ఏళ్ళు|ఏళ్ల/g, ' years old '],
   [/నెలలు|నెలల|నెల/g, ' months '],
   [/వారాలు|వారాల|వారం/g, ' weeks '],
@@ -141,22 +153,69 @@ const EXPLICIT_DANGER_CONTEXT_RE =
 
 const ADULT_AGE_RE = /\b(?:i\s+am|i'?m|age(?:\s+is)?|aged)?\s*(\d{2})\s*(?:years?|yrs?|yo|y)?\s*(?:old)?\b/gi;
 
+const INFANT_UNDER_2M_TERM_RE = /\b(newborn|neonate|navjat|hbnc|sncu)\b/i;
+
+const CONCEPTUAL_RULE_QUESTION_RE =
+  /\b(cutoff|cut-off|threshold|counts?\s+as|what\s+counts|definition|difference\s+between|protocol\s+say)\b/i;
+
+const SYMPTOM_FILLER_RE =
+  /\b(i|am|im|i'm|have|has|had|got|having|my|me|and|the|a|an|is|are|what|should|could|can|to|do|please|tell|about|years?|yrs?|old|aged?|suffering|from|with|feels?|feeling|now|today|adult|adults)\b/gi;
+
+/**
+ * Returns true when the text describes an infant under 2 months of age (<=60 days),
+ * ignoring duration clauses such as "fever for 2 days".
+ */
+function isYoungInfantSubject(text: string): boolean {
+  if (INFANT_UNDER_2M_TERM_RE.test(text)) return true;
+
+  for (const m of text.matchAll(/\b(\d+(?:\.\d+)?)\s*(month|months|week|weeks|day|days)\b/gi)) {
+    const idx = m.index ?? 0;
+    const prefix = text.slice(Math.max(0, idx - 14), idx);
+    if (/\b(?:for|since|from|past|last|more\s+than)\s*$/i.test(prefix)) continue;
+
+    const val = Number(m[1]);
+    const unit = m[2].toLowerCase();
+    if (unit.startsWith('month') && val < 2) return true;
+    if (unit.startsWith('week') && val < 9) return true;
+    if (unit.startsWith('day') && val <= 60) return true;
+  }
+  return false;
+}
+
 export function hasTeluguScript(text: string): boolean {
   return TELUGU_SCRIPT_RE.test(text);
 }
 
+export function hasHindiScript(text: string): boolean {
+  return HINDI_SCRIPT_RE.test(text);
+}
+
 /**
  * Translates Telugu/mixed queries into backend-indexable HC05 tokens and prevents
- * conversational filler or adult ages (e.g. "I am 20 and I have fever") from
- * false-matching IMM/VIS rules while keeping danger signs and valid age/vaccine
- * queries intact.
+ * conversational filler ("have", "old", "what to do") or adult ages from colliding
+ * with unrelated IMM/ANC/VIS rare anchors while preserving danger signs.
  */
-export function prepareProtocolQuery(rawQuestion: string, uiLanguage: string): PreparedProtocolQuery {
+export function prepareProtocolQuery(
+  rawQuestion: string,
+  uiLanguage: string,
+  voiceLanguage: VoiceLangCode = 'auto'
+): PreparedProtocolQuery {
   const trimmed = rawQuestion.trim();
   const hasTeScript = TELUGU_SCRIPT_RE.test(trimmed);
   const hasTeRoman = ROMAN_TELUGU_HINT_RE.test(trimmed);
   const hasTeluguInput = hasTeScript || hasTeRoman;
-  const respondInTelugu = hasTeScript || uiLanguage === 'te';
+  const hasHindiInput = HINDI_SCRIPT_RE.test(trimmed);
+  const fallbackUiLang: LangCode = uiLanguage === 'te' || uiLanguage === 'hi' ? uiLanguage : 'en';
+  const replyLanguage: LangCode =
+    voiceLanguage !== 'auto'
+      ? voiceLanguage
+      : hasTeScript
+        ? 'te'
+        : hasHindiInput
+          ? 'hi'
+          : fallbackUiLang;
+  const respondInTelugu = replyLanguage === 'te';
+  const respondInHindi = replyLanguage === 'hi';
 
   let mapped = trimmed;
   if (hasTeluguInput) {
@@ -164,11 +223,14 @@ export function prepareProtocolQuery(rawQuestion: string, uiLanguage: string): P
       mapped = mapped.replace(pattern, replacement);
     }
   }
+  mapped = mapped.replace(/\bkids?\b|\btoddlers?\b/gi, ' child ');
   mapped = mapped.replace(/\s+/g, ' ').trim();
 
   const isFeverQuery = EXPLICIT_FEVER_RE.test(mapped);
   const isPregnancy = PREGNANCY_OR_POSTPARTUM_RE.test(mapped);
   const isChild = CHILD_OR_NEWBORN_RE.test(mapped);
+  const isYoungInfant = isYoungInfantSubject(mapped);
+  const isConceptual = CONCEPTUAL_RULE_QUESTION_RE.test(mapped);
   const hasVaccineOrOtherTopic = VACCINE_OR_NON_FEVER_PROTOCOL_RE.test(mapped);
   const hasDoseOrTestAsk = EXPLICIT_OUT_OF_SCOPE_DOSE_OR_TEST_RE.test(mapped);
   const hasDanger = EXPLICIT_DANGER_CONTEXT_RE.test(mapped);
@@ -178,7 +240,6 @@ export function prepareProtocolQuery(rawQuestion: string, uiLanguage: string): P
   const ageMatches = mapped.matchAll(ADULT_AGE_RE);
   for (const m of ageMatches) {
     const n = Number(m[1]);
-    // Avoid misreading body temperature (e.g., 38 C / 99 F) or day count ("15 days").
     const tail = mapped.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 12);
     if (n >= 15 && n <= 95 && !/^\s*(?:days?|weeks?|months?|°?[cf]\b|mg\b|ml\b|\/)/i.test(tail)) {
       mentionsAdultAge = true;
@@ -186,18 +247,43 @@ export function prepareProtocolQuery(rawQuestion: string, uiLanguage: string): P
   }
 
   const adultUnspecifiedFever =
-    isFeverQuery && !isPregnancy && !isChild && !hasVaccineOrOtherTopic && !hasDoseOrTestAsk && mentionsAdultAge;
+    isFeverQuery &&
+    !isPregnancy &&
+    !isChild &&
+    !isConceptual &&
+    !hasVaccineOrOtherTopic &&
+    !hasDoseOrTestAsk &&
+    mentionsAdultAge;
+
+  const youngInfantUnder2mFever =
+    isFeverQuery &&
+    !isPregnancy &&
+    !isConceptual &&
+    !hasVaccineOrOtherTopic &&
+    !hasDoseOrTestAsk &&
+    isYoungInfant;
 
   let backendQuery = mapped;
-  if (isFeverQuery && !hasVaccineOrOtherTopic && !hasDoseOrTestAsk && !isPregnancy && !isChild) {
-    // Strip conversational fillers & standalone adult ages that collide with IMM/VIS BM25 rare anchors ("have", "20", "years", "old", "adult").
+  if (isFeverQuery && !hasVaccineOrOtherTopic && !hasDoseOrTestAsk && !isPregnancy) {
+    // Strip conversational fillers & standalone adult ages that collide with ANC/IMM/VIS BM25 rare anchors ("have", "old", "20", "what to do").
     backendQuery = mapped
-      .replace(/\b(i|am|im|i'm|have|has|had|got|having|my|me|and|the|a|an|is|are|years?|yrs?|old|aged?|suffering|from|with|feels?|feeling|now|today|adult|adults)\b/gi, ' ')
+      .replace(SYMPTOM_FILLER_RE, ' ')
       .replace(/\b(1[5-9]|[2-8]\d|9[0-5])\b(?![\s/]*(?:days?|weeks?|months?|°?[cf]\b|mg|ml|mmhg|\/))/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    if (!backendQuery || /^fever$/i.test(backendQuery)) {
+    if (youngInfantUnder2mFever) {
+      backendQuery = `${backendQuery} newborn baby under 2 months fever ESC-4.3`.replace(/\s+/g, ' ').trim();
+    } else if (isChild && !hasDanger) {
+      // Avoid bare "month" token colliding with ANC-1.2 schedule text when asking a plain child fever question.
+      backendQuery = backendQuery
+        .replace(/\b\d+\s*(?:months?|weeks?)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!/\b(fever|bukhar)\b.*\b(danger|bukhar)\b/i.test(backendQuery)) {
+        backendQuery = `${backendQuery} fever bukhar`.trim();
+      }
+    } else if (!backendQuery || /^fever$/i.test(backendQuery)) {
       backendQuery = hasDanger ? `${backendQuery || 'fever'} danger signs` : 'fever bukhar danger signs';
     }
   }
@@ -210,76 +296,19 @@ export function prepareProtocolQuery(rawQuestion: string, uiLanguage: string): P
     rawQuestion: trimmed,
     backendQuery,
     hasTeluguInput,
+    hasHindiInput,
     respondInTelugu,
+    respondInHindi,
+    replyLanguage,
     isFeverQuery,
     adultUnspecifiedFever,
+    youngInfantUnder2mFever,
   };
 }
 
-const TELUGU_SECTION_TRANSLATIONS: Record<string, string> = {
-  'CHD-2.1':
-    'పిల్లలలో జ్వరం: బిడ్డ వేడిగా ఉన్నా లేదా ఉష్ణోగ్రత >= 37.5 °C (99.5 °F) ఉంటే జ్వరంగా పరిగణిస్తారు. ముందుగా ప్రమాద సంకేతాలు (ESC-5.1, ESC-5.4) చూడండి; < 2 నెలల శిశువులో > 99 °F (37.2 °C) అయితే వెంటనే SNCU కి రిఫర్ చేయండి (ESC-4.3). మందులు/పారాసిటమాల్ డోస్ ANM/డాక్టర్ నిర్ణయిస్తారు (SCP-1.2).',
-  'CHD-2.2':
-    'జ్వరంలో అత్యవసర రిఫరల్: తాగలేకపోవడం, అన్నీ వాంతి చేయడం, ఫిట్స్, అపస్మారకం లేదా మెడ బిగుసుకుపోవడం ఉంటే వెంటనే 108/102 ద్వారా రిఫర్ చేయండి (ESC-5.4). ప్రతిరోజూ 7 రోజులకు మించి జ్వరం ఉన్నా వెంటనే పరీక్ష కోసం రిఫర్ చేయండి (CHD-2.2).',
-  'CHD-2.3':
-    'మలేరియా పరీక్ష & మందులు: మలేరియా ప్రాంతాల్లో జ్వరానికి RDT పరీక్ష చేస్తారు. జ్వరానికి పారాసిటమాల్ లేదా యాంటీబయాటిక్ మందుల ఎంపిక/డోస్ ANM లేదా మెడికల్ ఆఫీసర్ మాత్రమే నిర్ణయిస్తారు (SCP-1.2). ఇంట్లో ద్రవాలు, తల్లి పాలు కొనసాగించండి.',
-  'CHD-1.1':
-    'ORS తయారీ: 1 లీటరు శుభ్రమైన (కాచి చల్లార్చిన) నీటిలో 1 ప్యాకెట్ ORS కలపండి. 24 గంటల తర్వాత మిగిలిన ద్రావణాన్ని పారేసి కొత్తగా కలపాలి (CHD-1.1).',
-  'CHD-1.2':
-    'ORS మోతాదు: ప్రతి విరేచనం తర్వాత < 2 ఏళ్ళకు 50–100 ml, >= 2 ఏళ్ళకు 100–200 ml చిన్న గుటకలుగా ఇవ్వండి. వాంతి చేస్తే 10 నిమిషాలు ఆగి మెల్లగా ఇవ్వండి; ఇంటికి 2 ప్యాకెట్లు ఇవ్వండి (CHD-1.2).',
-  'CHD-1.3':
-    'జింక్ (20 mg): 2–6 నెలలకు రోజుకు 1/2 మాత్ర (10 mg) తల్లి పాలలో; 6 నెలలు–5 ఏళ్ళకు 1 పూర్తి మాత్ర (20 mg) నీటిలో కరిగించి 14 రోజులు ఇవ్వాలి. < 2 నెలలకు ఇవ్వకూడదు, ANM/MO చూపించాలి (CHD-1.3).',
-  'ANC-1.2':
-    'కనీసం 4 ANC చెకప్‌లు: ANC-1 12 వారాల్లోపు, ANC-2 14–26 వారాలు, ANC-3 28–34 వారాలు, ANC-4 36–40 వారాలు. BP, బరువు, Hb, మూత్ర పరీక్ష చేసి IFA, కాల్షియం, Td ఇవ్వాలి (ANC-1.2).',
-  'ANC-3.1':
-    'గర్భిణీ Hb రక్తహీనత స్థాయిలు: >= 11 g/dL సాధారణం; 10.0–10.9 స్వల్పం; 7.0–9.9 మధ్యస్థ రక్తహీనత; < 7.0 g/dL తీవ్ర రక్తహీనత — వెంటనే FRU/PHC కి రిఫర్ చేయాలి (ESC-2.5, ANC-3.1).',
-  'IMM-2.1':
-    'పిల్లల టీకాల పట్టిక: పుట్టినప్పుడు BCG (1 ఏడాది వరకు), OPV-0, HepB-0; 6/10/14 వారాలు OPV-1/2/3, Penta-1/2/3, RVV-1/2/3, fIPV-1/2 (6,14w), PCV-1/2; 9 నెలలు MR-1, PCV-B, fIPV-3; 16–24 నెలలు MR-2, DPT-B1, OPV-B (IMM-2.1).',
-  'HBNC-1.1':
-    'నవజాత శిశువు HBNC ఇంటి సందర్శనలు: ఆసుపత్రి ప్రసవంలో 3, 7, 14, 21, 28, 42వ రోజులు; ఇంటి ప్రసవంలో అదనంగా 1వ రోజు. వెచ్చని చర్మ-స్పర్శ (KMC), తల్లి పాలు, బొడ్డు తాడు శుభ్రంగా పొడిగా ఉంచడం చూడండి (HBNC-1.1).',
-  'NUT-1.2':
-    'MUAC కొలత (6–59 నెలలు): < 11.5 cm (ఎరుపు) లేదా రెండు పాదాల వాపు = SAM (NRC/PHC రిఫర్); 11.5–12.4 cm (పసుపు) = MAM; >= 12.5 cm (ఆకుపచ్చ) = సాధారణం (NUT-1.2).',
-  'NCD-1.2':
-    'అధిక BP అనుమానం / పరీక్ష: BP >= 140/90 mmHg ఉంటే PHC/MO నిర్ధారణ అవసరం; BP >= 180/110 ఉంటే అదే రోజు మెడికల్ ఆఫీసర్‌కు రిఫర్ చేయాలి (NCD-1.2, ESC-6.4).',
-  'NCD-2.1':
-    'HTN/షుగర్ నెలవారీ ఫాలో-అప్: కనీసం 30 రోజులకు ఒకసారి BP/షుగర్ తనిఖీ చేయాలి. BP >= 140/90 లేదా లక్షణాలు ఉంటే PHC/MO కి పంపండి; తీవ్ర లక్షణాలు ఉంటే 108 రిఫర్ (NCD-2.1).',
-  'SCP-1.2':
-    'ఇది నా ప్రోటోకాల్ పుస్తకం పరిధిలో లేదు. దయచేసి PHC మెడికల్ ఆఫీసర్ (లేదా మీ ANM) ను సంప్రదించండి. ఏదైనా ప్రమాద సంకేతం ఉంటే వెంటనే రిఫర్ చేయండి (SCP-1.2).',
-};
-
-function translateEscalationToTelugu(res: AskApiShape): string {
-  const sids = res.cited_section_ids ?? [];
-  const joined = sids.join(', ') || res.category || 'ESC';
-  const dest = res.destination || 'సమీప PHC / CHC / జిల్లా ఆసుపత్రి';
-  const ans = res.answer.toLowerCase();
-
-  let detail =
-    'ప్రమాద సంకేతం గుర్తించబడింది. ఆలస్యం చేయకుండా అదే రోజు 108/102 అంబులెన్స్ ద్వారా రిఫర్ చేసి ANM మరియు మెడికల్ ఆఫీసర్‌కు తెలియజేయండి.';
-  if (ans.includes('bleed') || joined.includes('ESC-2.1') || joined.includes('ESC-3.1')) {
-    detail =
-      'గర్భంలో లేదా ప్రసవం తర్వాత అధిక రక్తస్రావం అత్యవసర పరిస్థితి. 102/108 అంబులెన్స్ పిలిచి కాళ్ళు కొంచెం ఎత్తి పడుకోబెట్టి వెంటనే ఆసుపత్రికి తీసుకెళ్ళండి.';
-  } else if (joined.includes('ESC-2.4') || joined.includes('ESC-3.2') || (ans.includes('pregnan') && ans.includes('fever'))) {
-    detail =
-      'గర్భధారణలో లేదా ప్రసవం తర్వాత > 38 °C (100.4 °F) అధిక జ్వరం ప్రమాద సంకేతం. వెంటనే 102/108 ద్వారా FRU/PHC కి రిఫర్ చేయండి.';
-  } else if (joined.includes('ESC-4') || ans.includes('newborn')) {
-    detail =
-      'నవజాత శిశువు (< 2 నెలలు) ప్రమాద సంకేతం (> 99 °F జ్వరం, పక్కటెముకలు లాగడం, పాలు తాగకపోవడం లేదా శ్వాస >= 60). శిశువును తల్లి వద్ద వెచ్చగా ఉంచి వెంటనే 102/108 ద్వారా SNCU కి రిఫర్ చేయండి.';
-  } else if (joined.includes('ESC-5.4') || (ans.includes('7 days') && ans.includes('fever'))) {
-    detail =
-      '7 రోజులకు మించి జ్వరం, మెడ బిగుసు లేదా ఏదైనా సాధారణ ప్రమాద సంకేతం ఉంటే వెంటనే 108/PHC కి రిఫర్ చేయండి.';
-  } else if (joined.includes('ESC-6.4') || ans.includes('180/110')) {
-    detail =
-      'BP >= 180/110 mmHg అత్యవసర హైపర్‌టెన్షన్. అదే రోజు మెడికల్ ఆఫీసర్ వద్దకు పంపండి; ఛాతీ నొప్పి, తలనొప్పి లేదా పక్షవాతం లక్షణాలు ఉంటే వెంటనే 108 కి కాల్ చేయండి.';
-  } else if (joined.includes('ESC-2') || joined.includes('ESC-1') || joined.includes('ESC-5') || joined.includes('ESC-6')) {
-    detail = `${detail} (${res.answer.slice(0, 180)})`;
-  }
-
-  return `తక్షణ రిఫరల్ అవసరం (${joined}) — ${dest}: ${detail}`.slice(0, 400);
-}
-
 /**
- * Normalizes backend responses for semantic safety (adult fever guard) and translates
- * grounded HC05 responses into Telugu when requested without altering clinical facts.
+ * Normalizes backend responses for semantic safety (adult/newborn fever guard) and translates
+ * grounded HC05 responses into English, Telugu, or Hindi without altering clinical facts.
  */
 export function formatGroundedProtocolResponse(
   res: AskApiShape,
@@ -290,6 +319,45 @@ export function formatGroundedProtocolResponse(
       ? res.cited_section_ids
       : res.citations.map((c) => c.section_id).filter((s): s is string => Boolean(s));
 
+  // In HC05 ESC-4.3 & IMM-3.1, any fever (feels hot or > 99 °F / 37.2 °C) in an infant under 2 months is a newborn danger sign -> refer immediately to SNCU.
+  if (prep.youngInfantUnder2mFever && !res.escalated && !res.refused) {
+    const answerEn =
+      'REFER IMMEDIATELY TO SNCU (call 102/108): Any fever (feels hot or > 99 °F / 37.2 °C) in a baby under 2 months is a newborn danger sign (ESC-4.3, CHD-2.1). Keep baby warm skin-to-skin with mother, continue breastfeeding if able to suck, and inform ANM/MO immediately (ESC-1.3).';
+    const answerTe =
+      'వెంటనే SNCU కి రిఫర్ చేయండి (102/108): 2 నెలల లోపు శిశువుకు ఏ జ్వరమైనా (వేడిగా ఉండటం లేదా > 99 °F / 37.2 °C) ప్రమాద సంకేతం (ESC-4.3, CHD-2.1). బిడ్డను తల్లి చర్మ-స్పర్శతో వెచ్చగా ఉంచి, తాగగలిగితే తల్లి పాలు కొనసాగిస్తూ ANM/MO కు తెలియజేయండి (ESC-1.3).';
+    const answerHi =
+      'तुरंत SNCU रेफर करें (102/108 पर कॉल करें): 2 महीने से छोटे शिशु को कोई भी बुखार (गर्म लगना या > 99 °F / 37.2 °C) खतरे का संकेत है (ESC-4.3, CHD-2.1)। शिशु को मां से चिपकाकर गर्म रखें, स्तनपान जारी रखें और तुरंत ANM/MO को सूचित करें (ESC-1.3)।';
+
+    const chosen =
+      prep.replyLanguage === 'te' ? answerTe : prep.replyLanguage === 'hi' ? answerHi : answerEn;
+
+    return {
+      ...res,
+      escalated: true,
+      refused: false,
+      severity: 'CRITICAL',
+      category: 'Newborn / Young Infant (< 2 Months) Fever',
+      destination: 'SNCU / Chandrapuri District Hospital (102 / 108 Ambulance)',
+      smsDraft: 'URGENT REF|ESC-4.3|Newborn Fever (<2 Months)|SNCU Chandrapuri|ASHA',
+      rawEnglishAnswer: answerEn,
+      replyLanguage: prep.replyLanguage,
+      answer: chosen.slice(0, 400),
+      cited_section_ids: ['ESC-4.3', 'CHD-2.1'],
+      citations: [
+        {
+          title: '03_ESC_danger_signs_refer_immediately',
+          section: 'ESC-4.3 Temperature',
+          section_id: 'ESC-4.3',
+        },
+        {
+          title: '07_CHD_diarrhoea_fever_breathing',
+          section: 'CHD-2.1 What counts as fever',
+          section_id: 'CHD-2.1',
+        },
+      ],
+    };
+  }
+
   // If query was explicit teen/adult unspecified fever (e.g., "I am 20 and I have fever."),
   // never leak child-only or vaccine answers without stating the ESC/SCP-1.2 scope boundary.
   if (prep.adultUnspecifiedFever && !res.escalated) {
@@ -297,11 +365,18 @@ export function formatGroundedProtocolResponse(
       'Check danger signs first: unconsciousness, fits, stiff neck, chest pain, breathlessness, or fever >7 days need immediate 108 referral (ESC-1.2/5.4). HC05 fever protocols cover children (CHD-2.1 >=37.5 °C) and pregnancy >38 °C (ESC-2.4); adult fever check-up or medicines/paracetamol require ANM/PHC MO (SCP-1.2).';
     const answerTe =
       'ముందుగా ప్రమాద సంకేతాలు చూడండి: స్పృహ కోల్పోవడం, ఫిట్స్, మెడ బిగుసు, ఛాతీ నొప్పి లేదా >7 రోజుల జ్వరం ఉంటే వెంటనే 108 రిఫర్ చేయండి (ESC-1.2/5.4). HC05 జ్వర ప్రోటోకాల్ పిల్లలు (CHD-2.1 >=37.5 °C), గర్భిణీ (>38 °C ESC-2.4) వరకే; పెద్దవారి జ్వరం/మందులకు ANM లేదా PHC డాక్టర్ ను కలవండి (SCP-1.2).';
+    const answerHi =
+      'पहले खतरे के संकेत देखें: बेहोशी, दौरे, गर्दन में अकड़न, सीने में दर्द, सांस फूलना या >7 दिन से बुखार हो तो तुरंत 108 रेफर करें (ESC-1.2/5.4)। HC05 बुखार प्रोटोकॉल बच्चों (CHD-2.1 >=37.5 °C) व गर्भावस्था (>38 °C ESC-2.4) के लिए है; वयस्क बुखार या दवा/पैरासिटामोल के लिए ANM/PHC MO से मिलें (SCP-1.2)।';
+
+    const chosen =
+      prep.replyLanguage === 'te' ? answerTe : prep.replyLanguage === 'hi' ? answerHi : answerEn;
 
     return {
       ...res,
       refused: true,
-      answer: (prep.respondInTelugu ? answerTe : answerEn).slice(0, 400),
+      rawEnglishAnswer: answerEn,
+      replyLanguage: prep.replyLanguage,
+      answer: chosen.slice(0, 400),
       cited_section_ids: ['SCP-1.2', 'CHD-2.1'],
       citations: [
         {
@@ -318,45 +393,23 @@ export function formatGroundedProtocolResponse(
     };
   }
 
-  if (!prep.respondInTelugu) {
-    return res;
-  }
+  const localized = translateMessageToLanguage(
+    {
+      rawEnglishAnswer: res.answer,
+      text: res.answer,
+      citedSectionIds: sids,
+      citations: res.citations,
+      escalated: res.escalated,
+      refused: res.refused,
+      destination: res.destination,
+    },
+    prep.replyLanguage
+  );
 
-  if (res.escalated) {
-    return {
-      ...res,
-      answer: translateEscalationToTelugu({ ...res, cited_section_ids: sids }),
-    };
-  }
-
-  if (res.refused || sids.includes('SCP-1.2')) {
-    return {
-      ...res,
-      answer: TELUGU_SECTION_TRANSLATIONS['SCP-1.2'],
-    };
-  }
-
-  // Return clean, untruncated Telugu guidance grounded in the primary returned HC05 section.
-  const primaryId = sids[0];
-  if (primaryId && TELUGU_SECTION_TRANSLATIONS[primaryId]) {
-    const secondId = sids[1];
-    const primaryText = TELUGU_SECTION_TRANSLATIONS[primaryId];
-    const secondText =
-      secondId && secondId !== primaryId ? TELUGU_SECTION_TRANSLATIONS[secondId] : undefined;
-    const combined =
-      secondText && primaryText.length + secondText.length + 1 <= 400
-        ? `${primaryText} ${secondText}`
-        : primaryText.slice(0, 400);
-    return {
-      ...res,
-      answer: combined,
-    };
-  }
-
-  // Fallback for valid HC05 sections not in the quick table: preserve exact protocol output cleanly.
-  const tag = sids.length ? `[${sids.join(', ')}] ` : '';
   return {
     ...res,
-    answer: `HC05 ప్రోటోకాల్ సూచన ${tag}: ${res.answer}`.slice(0, 400),
+    rawEnglishAnswer: res.answer,
+    replyLanguage: prep.replyLanguage,
+    answer: localized,
   };
 }

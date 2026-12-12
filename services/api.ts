@@ -4,7 +4,7 @@ import {
   formatGroundedProtocolResponse,
   prepareProtocolQuery,
 } from '@/services/teluguProtocolSupport';
-import type { Household, ProtocolRef, Referral, Visit } from '@/types';
+import type { Household, LangCode, ProtocolRef, Referral, Visit, VoiceLangCode } from '@/types';
 
 function resolveDefaultBaseUrl(): string {
   if (Platform.OS !== 'web') {
@@ -34,6 +34,8 @@ export interface AskApiResponse {
   smsDraft?: string | null;
   latencyMs: number;
   mode: string;
+  replyLanguage?: LangCode;
+  rawEnglishAnswer?: string;
 }
 
 interface LocalEscalationRule {
@@ -315,10 +317,11 @@ async function fetchWithTimeout<T>(url: string, options: RequestInit = {}, timeo
 export async function askProtocolAssistant(
   question: string,
   language: string,
-  online = true
+  online = true,
+  voiceLanguage: VoiceLangCode = 'auto'
 ): Promise<AskApiResponse> {
-  const prep = prepareProtocolQuery(question, language);
-  const backendLang = prep.hasTeluguInput ? 'te' : language;
+  const prep = prepareProtocolQuery(question, language, voiceLanguage);
+  const backendLang = prep.hasTeluguInput ? 'te' : prep.hasHindiInput ? 'hi' : language;
 
   if (!online) {
     return formatGroundedProtocolResponse(localOfflineAsk(prep.backendQuery), prep);

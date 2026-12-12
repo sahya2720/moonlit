@@ -1,5 +1,7 @@
 export type LangCode = 'en' | 'te' | 'hi';
 
+export type VoiceLangCode = 'auto' | LangCode;
+
 export type AreaScope = 'my_villages' | 'all_chandrapuri';
 
 export interface AshaWorker {
@@ -131,6 +133,8 @@ export interface ChatMessage {
   smsDraft?: string;
   latencyMs?: number;
   mode?: string;
+  replyLanguage?: LangCode;
+  rawEnglishAnswer?: string;
 }
 
 export interface EmergencyCategory {

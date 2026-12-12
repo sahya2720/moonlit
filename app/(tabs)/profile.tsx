@@ -1,6 +1,12 @@
 import { AreaScopeToggle, BackendStatusBanner, Card, PrimaryButton, SectionTitle } from '@/components/ui';
 import { languageNames, t, type LangCode } from '@/data/i18n';
 import { API_BASE_URL } from '@/services/api';
+import {
+  inspectSpeechVoices,
+  speakProtocolReply,
+  stopProtocolSpeech,
+  VOICE_LANG_OPTIONS,
+} from '@/services/voiceOutput';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
 import { router } from 'expo-router';
@@ -16,10 +22,11 @@ import {
   Mic,
   RefreshCw,
   Users,
+  Volume2,
   Wifi,
   WifiOff,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -47,6 +54,8 @@ export default function ProfileScreen() {
     setVoiceInputEnabled,
     readAloudEnabled,
     setReadAloudEnabled,
+    voiceLanguage,
+    setVoiceLanguage,
     pendingSyncCount,
     pendingBreakdown,
     lastSyncTime,
@@ -67,6 +76,31 @@ export default function ProfileScreen() {
   const [showWorkerPicker, setShowWorkerPicker] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<{
+    supported: boolean;
+    voiceNames: Partial<Record<LangCode, string>>;
+  }>({ supported: false, voiceNames: {} });
+  const [testingVoiceLang, setTestingVoiceLang] = useState<LangCode | null>(null);
+
+  useEffect(() => {
+    void inspectSpeechVoices().then(setVoiceStatus);
+    return () => stopProtocolSpeech();
+  }, []);
+
+  const handleTestVoice = async (targetLang: LangCode) => {
+    const samples: Record<LangCode, string> = {
+      en: 'Namaste. Voice replies are active in English.',
+      te: 'నమస్తే. ప్రోటోకాల్ సమాధానాలు తెలుగులో వినిపిస్తాయి.',
+      hi: 'नमस्ते। प्रोटोकॉल उत्तर अब हिन्दी आवाज़ में उपलब्ध हैं।',
+    };
+    setTestingVoiceLang(targetLang);
+    await speakProtocolReply({
+      text: samples[targetLang],
+      lang: targetLang,
+      onEnd: () => setTestingVoiceLang(null),
+      onError: () => setTestingVoiceLang(null),
+    });
+  };
 
   const handleResetCache = async () => {
     setResetting(true);
@@ -282,7 +316,9 @@ export default function ProfileScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>Read answers aloud</Text>
-                <Text style={styles.rowHint}>Uses browser SpeechSynthesis for assistant answers on Web</Text>
+                <Text style={styles.rowHint}>
+                  Speaks assistant replies in English (en-IN), Telugu (te-IN), or Hindi (hi-IN) on Web
+                </Text>
               </View>
             </View>
             <Switch
@@ -292,6 +328,79 @@ export default function ProfileScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
+
+          <View style={styles.resetDivider} />
+          <View style={styles.languageRow}>
+            <Volume2 size={17} color={palette.primary} strokeWidth={2} />
+            <Text style={styles.rowTitle}>Reply &amp; voice language</Text>
+          </View>
+          <View style={styles.languageOptions}>
+            {VOICE_LANG_OPTIONS.map((opt) => (
+              <TouchableOpacity
+                key={opt.code}
+                style={[
+                  styles.voiceOptionBtn,
+                  voiceLanguage === opt.code && styles.languageBtnActive,
+                ]}
+                onPress={() => setVoiceLanguage(opt.code)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.languageText,
+                    voiceLanguage === opt.code && styles.languageTextActive,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.rowHint}>
+            Auto follows Telugu or Hindi input script and app language, or lock replies + speech to EN,
+            తెలుగు, or हिन्दी.
+          </Text>
+
+          <View style={styles.voiceTestRow}>
+            {(
+              [
+                { code: 'en', label: 'Test EN' },
+                { code: 'te', label: 'Test తెలుగు' },
+                { code: 'hi', label: 'Test हिन्दी' },
+              ] as { code: LangCode; label: string }[]
+            ).map((item) => (
+              <TouchableOpacity
+                key={item.code}
+                style={[
+                  styles.voiceTestBtn,
+                  testingVoiceLang === item.code && styles.voiceTestBtnActive,
+                ]}
+                onPress={() => void handleTestVoice(item.code)}
+                activeOpacity={0.8}
+              >
+                <Volume2
+                  size={13}
+                  color={testingVoiceLang === item.code ? '#FFFFFF' : palette.primaryDark}
+                  strokeWidth={2}
+                />
+                <Text
+                  style={[
+                    styles.voiceTestText,
+                    testingVoiceLang === item.code && { color: '#FFFFFF' },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {voiceStatus.supported && (
+            <Text style={[styles.rowHint, { marginTop: 6 }]}>
+              Browser voices: EN ({voiceStatus.voiceNames.en ?? 'en-IN fallback'}) · TE (
+              {voiceStatus.voiceNames.te ?? 'te-IN fallback'}) · HI (
+              {voiceStatus.voiceNames.hi ?? 'hi-IN fallback'})
+            </Text>
+          )}
         </Card>
 
         <View style={styles.sectionWrap}>
@@ -602,6 +711,41 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
   },
   languageBtnActive: { borderColor: palette.primary, backgroundColor: '#E7F3EC' },
+  voiceOptionBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: palette.border,
+    alignItems: 'center',
+    backgroundColor: palette.background,
+  },
+  voiceTestRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  voiceTestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F0F7F3',
+    borderWidth: 1,
+    borderColor: '#C6E3D6',
+  },
+  voiceTestBtnActive: {
+    backgroundColor: palette.primary,
+    borderColor: palette.primary,
+  },
+  voiceTestText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.primaryDark,
+  },
   languageText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textSecondary },
   languageTextActive: { color: palette.primary },
   linkRow: {

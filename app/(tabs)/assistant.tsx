@@ -1,9 +1,17 @@
 import { t } from '@/data/i18n';
 import { HC05_SUGGESTED_QUESTIONS } from '@/data/protocols';
 import { askProtocolAssistant } from '@/services/api';
-import { hasTeluguScript } from '@/services/teluguProtocolSupport';
+import { hasHindiScript, hasTeluguScript } from '@/services/teluguProtocolSupport';
+import { translateMessageToLanguage } from '@/services/voiceLocalization';
+import {
+  speakProtocolReply,
+  stopProtocolSpeech,
+  VOICE_LANG_OPTIONS,
+  VOICE_LOCALE_BY_LANG,
+} from '@/services/voiceOutput';
 import { palette, radius, shadow, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
+import type { LangCode } from '@/types';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   AlertTriangle,
@@ -15,8 +23,11 @@ import {
   ShieldAlert,
   Siren,
   Sparkles,
+  Square,
   Trash2,
   User,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react-native';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
@@ -72,11 +83,16 @@ export default function AssistantScreen() {
     refreshFromBackend,
     voiceInputEnabled,
     readAloudEnabled,
+    setReadAloudEnabled,
+    voiceLanguage,
+    setVoiceLanguage,
   } = useAppStore();
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [msgViewLang, setMsgViewLang] = useState<Record<string, LangCode>>({});
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const recognitionRef = useRef<WebSpeechRecognition | null>(null);
   const lastPrefillRef = useRef<string>('');
@@ -101,21 +117,40 @@ export default function AssistantScreen() {
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
-      if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore cleanup failure
-        }
-      }
+      stopProtocolSpeech();
     };
   }, []);
+
+  const playReplySpeech = async (msgId: string, textToSpeak: string, targetLang: LangCode) => {
+    const key = `${msgId}:${targetLang}`;
+    if (speakingKey === key) {
+      stopProtocolSpeech();
+      setSpeakingKey(null);
+      return;
+    }
+    setSpeakingKey(key);
+    const result = await speakProtocolReply({
+      text: textToSpeak,
+      lang: targetLang,
+      onStart: () => setSpeakingKey(key),
+      onEnd: () => setSpeakingKey((cur) => (cur === key ? null : cur)),
+      onError: (reason) => {
+        setSpeakingKey(null);
+        setVoiceNotice(reason);
+      },
+    });
+    if (!result.supported) {
+      setSpeakingKey(null);
+    }
+  };
 
   const send = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || isLoading) return;
     setVoiceNotice(null);
     setInput('');
+    stopProtocolSpeech();
+    setSpeakingKey(null);
     addChatMessage({
       id: createMessageId('u'),
       role: 'user',
@@ -124,7 +159,7 @@ export default function AssistantScreen() {
     });
     setIsLoading(true);
     try {
-      const res = await askProtocolAssistant(trimmed, language, isOnline);
+      const res = await askProtocolAssistant(trimmed, language, isOnline, voiceLanguage);
       if (isOnline && res.mode?.startsWith('on-device')) {
         markBackendUnreachable();
       }
@@ -135,10 +170,17 @@ export default function AssistantScreen() {
               .map((c) => c.section_id)
               .filter((sid): sid is string => Boolean(sid));
 
+      const assistantMsgId = createMessageId('a');
+      const resolvedLang: LangCode =
+        res.replyLanguage ??
+        (hasHindiScript(res.answer) ? 'hi' : hasTeluguScript(res.answer) ? 'te' : 'en');
+
       addChatMessage({
-        id: createMessageId('a'),
+        id: assistantMsgId,
         role: 'assistant',
         text: res.answer,
+        rawEnglishAnswer: res.rawEnglishAnswer ?? res.answer,
+        replyLanguage: resolvedLang,
         citations: res.citations,
         citedSectionIds: sectionIds.slice(0, 2),
         escalated: res.escalated,
@@ -150,27 +192,8 @@ export default function AssistantScreen() {
         timestamp: nowTimeLabel(),
       });
 
-      if (
-        readAloudEnabled &&
-        Platform.OS === 'web' &&
-        typeof window !== 'undefined' &&
-        'speechSynthesis' in window &&
-        typeof SpeechSynthesisUtterance !== 'undefined'
-      ) {
-        try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(res.answer);
-          utter.lang = hasTeluguScript(res.answer)
-            ? 'te-IN'
-            : language === 'hi'
-              ? 'hi-IN'
-              : language === 'te'
-                ? 'te-IN'
-                : 'en-IN';
-          window.speechSynthesis.speak(utter);
-        } catch {
-          // SpeechSynthesis unavailable
-        }
+      if (readAloudEnabled) {
+        void playReplySpeech(assistantMsgId, res.answer, resolvedLang);
       }
     } finally {
       setIsLoading(false);
@@ -200,7 +223,15 @@ export default function AssistantScreen() {
       if (SpeechCtor) {
         try {
           const rec = new SpeechCtor();
-          rec.lang = language === 'hi' ? 'hi-IN' : language === 'te' ? 'te-IN' : 'en-IN';
+          const activeVoiceLang: LangCode =
+            voiceLanguage !== 'auto'
+              ? voiceLanguage
+              : hasHindiScript(input)
+                ? 'hi'
+                : hasTeluguScript(input)
+                  ? 'te'
+                  : language;
+          rec.lang = VOICE_LOCALE_BY_LANG[activeVoiceLang];
           rec.interimResults = false;
           rec.maxAlternatives = 1;
           rec.onresult = (ev) => {
@@ -267,18 +298,63 @@ export default function AssistantScreen() {
         <TouchableOpacity
           onPress={() => {
             clearChat();
-            if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-              try {
-                window.speechSynthesis.cancel();
-              } catch {
-                // ignore
-              }
-            }
+            setMsgViewLang({});
+            setSpeakingKey(null);
+            stopProtocolSpeech();
           }}
           style={styles.clearBtn}
           activeOpacity={0.8}
         >
           <Trash2 size={18} color={palette.textTertiary} strokeWidth={2} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.voiceBar}>
+        <View style={styles.voiceBarLeft}>
+          <Volume2 size={14} color={palette.primaryDark} strokeWidth={2.2} />
+          <Text style={styles.voiceBarLabel}>Voice</Text>
+          <View style={styles.voicePills}>
+            {VOICE_LANG_OPTIONS.map((opt) => {
+              const active = voiceLanguage === opt.code;
+              return (
+                <TouchableOpacity
+                  key={opt.code}
+                  style={[styles.voicePill, active && styles.voicePillActive]}
+                  onPress={() => setVoiceLanguage(opt.code)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Voice language ${opt.label}`}
+                >
+                  <Text style={[styles.voicePillText, active && styles.voicePillTextActive]}>
+                    {opt.shortLabel}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+        <TouchableOpacity
+          style={[styles.autoReadBtn, readAloudEnabled && styles.autoReadBtnActive]}
+          onPress={() => {
+            const next = !readAloudEnabled;
+            setReadAloudEnabled(next);
+            if (!next) {
+              stopProtocolSpeech();
+              setSpeakingKey(null);
+            }
+          }}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={readAloudEnabled ? 'Turn off auto read aloud' : 'Turn on auto read aloud'}
+        >
+          {readAloudEnabled ? (
+            <Volume2 size={13} color={palette.primaryDark} strokeWidth={2.2} />
+          ) : (
+            <VolumeX size={13} color={palette.textTertiary} strokeWidth={2.2} />
+          )}
+          <Text style={[styles.autoReadText, readAloudEnabled && styles.autoReadTextActive]}>
+            {readAloudEnabled ? 'Auto-Read On' : 'Auto-Read Off'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -308,17 +384,32 @@ export default function AssistantScreen() {
             </View>
           )}
 
-          {chatMessages.map((m) =>
-            m.role === 'user' ? (
-              <View key={m.id} style={styles.userRow}>
-                <View style={styles.userBubble}>
-                  <Text style={styles.userText}>{m.text}</Text>
+          {chatMessages.map((m) => {
+            if (m.role === 'user') {
+              return (
+                <View key={m.id} style={styles.userRow}>
+                  <View style={styles.userBubble}>
+                    <Text style={styles.userText}>{m.text}</Text>
+                  </View>
+                  <View style={styles.avatarUser}>
+                    <User size={16} color="#FFFFFF" strokeWidth={2} />
+                  </View>
                 </View>
-                <View style={styles.avatarUser}>
-                  <User size={16} color="#FFFFFF" strokeWidth={2} />
-                </View>
-              </View>
-            ) : (
+              );
+            }
+
+            const defaultLang: LangCode =
+              m.replyLanguage ??
+              (hasHindiScript(m.text) ? 'hi' : hasTeluguScript(m.text) ? 'te' : 'en');
+            const activeLang: LangCode = msgViewLang[m.id] ?? defaultLang;
+            const displayedText =
+              activeLang === defaultLang && !msgViewLang[m.id]
+                ? m.text
+                : translateMessageToLanguage(m, activeLang);
+            const activeSpeechKey = `${m.id}:${activeLang}`;
+            const isSpeakingThis = speakingKey === activeSpeechKey;
+
+            return (
               <View key={m.id} style={styles.botRow}>
                 <View
                   style={[
@@ -361,7 +452,66 @@ export default function AssistantScreen() {
                       </Text>
                     </View>
                   )}
-                  <Text style={styles.botText}>{m.text}</Text>
+                  <Text style={styles.botText}>{displayedText}</Text>
+
+                  <View style={styles.bubbleVoiceRow}>
+                    <TouchableOpacity
+                      style={[styles.listenBtn, isSpeakingThis && styles.listenBtnActive]}
+                      activeOpacity={0.8}
+                      onPress={() => void playReplySpeech(m.id, displayedText, activeLang)}
+                      accessibilityRole="button"
+                      accessibilityLabel={isSpeakingThis ? 'Stop reading aloud' : `Listen in ${activeLang}`}
+                    >
+                      {isSpeakingThis ? (
+                        <Square size={11} color="#FFFFFF" strokeWidth={2.5} />
+                      ) : (
+                        <Volume2 size={13} color={palette.primaryDark} strokeWidth={2.2} />
+                      )}
+                      <Text style={[styles.listenBtnText, isSpeakingThis && styles.listenBtnTextActive]}>
+                        {isSpeakingThis ? 'Stop' : 'Listen'}
+                      </Text>
+                    </TouchableOpacity>
+                    <View style={styles.msgLangGroup}>
+                      {(
+                        [
+                          { code: 'en', label: 'EN' },
+                          { code: 'te', label: 'తెలుగు' },
+                          { code: 'hi', label: 'हिन्दी' },
+                        ] as { code: LangCode; label: string }[]
+                      ).map((opt) => {
+                        const selected = activeLang === opt.code;
+                        const speakingOpt = speakingKey === `${m.id}:${opt.code}`;
+                        return (
+                          <TouchableOpacity
+                            key={opt.code}
+                            style={[
+                              styles.msgLangBtn,
+                              selected && styles.msgLangBtnActive,
+                              speakingOpt && styles.msgLangBtnSpeaking,
+                            ]}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              setMsgViewLang((prev) => ({ ...prev, [m.id]: opt.code }));
+                              const spokenText = translateMessageToLanguage(m, opt.code);
+                              void playReplySpeech(m.id, spokenText, opt.code);
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Reply and speak in ${opt.label}`}
+                          >
+                            <Text
+                              style={[
+                                styles.msgLangText,
+                                selected && styles.msgLangTextActive,
+                                speakingOpt && { color: '#FFFFFF' },
+                              ]}
+                            >
+                              {opt.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
 
                   {m.smsDraft && (
                     <View style={styles.smsBox}>
@@ -435,8 +585,8 @@ export default function AssistantScreen() {
                   </Text>
                 </View>
               </View>
-            )
-          )}
+            );
+          })}
 
           {isLoading && (
             <View style={styles.botRow}>
@@ -581,6 +731,77 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: palette.background,
   },
+  voiceBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+    backgroundColor: '#F4FAF6',
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  voiceBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  voiceBarLabel: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textSecondary,
+  },
+  voicePills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  voicePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  voicePillActive: {
+    backgroundColor: palette.primary,
+    borderColor: palette.primary,
+  },
+  voicePillText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textSecondary,
+  },
+  voicePillTextActive: {
+    color: '#FFFFFF',
+  },
+  autoReadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  autoReadBtnActive: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#86EFAC',
+  },
+  autoReadText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textTertiary,
+  },
+  autoReadTextActive: {
+    color: palette.primaryDark,
+  },
   chatArea: { padding: spacing.lg, gap: spacing.md },
   welcome: { alignItems: 'center', paddingVertical: spacing.lg, gap: spacing.xs },
   welcomeIcon: {
@@ -647,6 +868,69 @@ const styles = StyleSheet.create({
   escBannerTitle: { fontSize: 12, fontFamily: 'Inter-Bold', color: '#DC2626', flex: 1 },
   refusalBannerTitle: { fontSize: 12, fontFamily: 'Inter-Bold', color: '#B45309', flex: 1 },
   botText: { color: palette.textPrimary, fontSize: 14, fontFamily: 'Inter-Regular', lineHeight: 21 },
+  bubbleVoiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#EEF2F0',
+  },
+  listenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#E7F3EC',
+    borderWidth: 1,
+    borderColor: '#C6E3D6',
+  },
+  listenBtnActive: {
+    backgroundColor: palette.primaryDark,
+    borderColor: palette.primaryDark,
+  },
+  listenBtnText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.primaryDark,
+  },
+  listenBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  msgLangGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  msgLangBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: palette.background,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  msgLangBtnActive: {
+    backgroundColor: '#E7F3EC',
+    borderColor: palette.primary,
+  },
+  msgLangBtnSpeaking: {
+    backgroundColor: palette.primary,
+    borderColor: palette.primary,
+  },
+  msgLangText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textSecondary,
+  },
+  msgLangTextActive: {
+    color: palette.primaryDark,
+  },
   smsBox: { marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: '#FEE2E2' },
   smsText: { fontSize: 11, fontFamily: 'Inter-SemiBold', color: '#991B1B' },
   escalateActionsRow: {
