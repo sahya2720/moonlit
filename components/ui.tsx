@@ -1,8 +1,11 @@
+import { useAppStore } from '@/store/appStore';
 import { palette, radius, shadow, spacing } from '@/theme';
 import type { Household } from '@/types';
+import { type Href, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   AlertCircle,
+  ArrowLeft,
   ChevronRight,
   ClipboardList,
   Droplet,
@@ -10,14 +13,17 @@ import {
   House,
   MapPin,
   Phone,
+  RefreshCw,
   Siren,
-  Stethoscope,
   Timer,
+  UserCheck,
+  WifiOff,
   Wind,
+  X,
   Zap,
 } from 'lucide-react-native';
 import React from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const priorityColors: Record<string, string> = {
   high: '#DC2626',
@@ -149,6 +155,11 @@ export function StatCard({
 }
 
 export function HouseholdCard({ h, onPress }: { h: Household; onPress: () => void }) {
+  const pregnantCount = h.members.filter((m) => m.isPregnant).length;
+  const childCount = h.members.filter((m) => m.childAgeMonths !== undefined).length;
+  const ncdCount = h.members.filter((m) => (m.chronicDiseases?.length ?? 0) > 0).length;
+  const displayName = h.headName ? `${h.headName} Family` : `${h.familyName} Family`;
+
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85}>
       <Card style={styles.householdCard}>
@@ -158,8 +169,8 @@ export function HouseholdCard({ h, onPress }: { h: Household; onPress: () => voi
           </View>
           <View style={{ flex: 1 }}>
             <View style={styles.householdTitleRow}>
-              <Text style={styles.householdName}>
-                {h.familyName} Family · {h.houseNumber}
+              <Text style={styles.householdName} numberOfLines={1}>
+                {displayName} · {h.houseNumber}
               </Text>
               {h.highRisk && (
                 <View style={styles.riskBadge}>
@@ -170,18 +181,45 @@ export function HouseholdCard({ h, onPress }: { h: Household; onPress: () => voi
             </View>
             <View style={styles.householdMetaRow}>
               <MapPin size={13} color={palette.textTertiary} />
-              <Text style={styles.householdMeta}>
+              <Text style={styles.householdMeta} numberOfLines={1}>
                 {h.village}, {h.block} · {h.id}
+                {h.lastVisit ? ` · Last ${h.lastVisit}` : ''}
               </Text>
             </View>
-            <View style={styles.householdMetaRow}>
-              <HeartPulse size={13} color={palette.textTertiary} />
-              <Text style={styles.householdMeta}>{h.members.length} members</Text>
+            <View style={styles.cohortTagsRow}>
+              <View style={styles.cohortTag}>
+                <HeartPulse size={11} color={palette.textSecondary} />
+                <Text style={styles.cohortTagText}>{h.members.length} members</Text>
+              </View>
+              {pregnantCount > 0 ? (
+                <View style={[styles.cohortTag, { backgroundColor: '#FCE7F3' }]}>
+                  <Text style={[styles.cohortTagText, { color: '#9D174D' }]}>
+                    {pregnantCount} Pregnant
+                  </Text>
+                </View>
+              ) : null}
+              {childCount > 0 ? (
+                <View style={[styles.cohortTag, { backgroundColor: '#CCFBF1' }]}>
+                  <Text style={[styles.cohortTagText, { color: '#0F766E' }]}>
+                    {childCount} Child
+                  </Text>
+                </View>
+              ) : null}
+              {ncdCount > 0 ? (
+                <View style={[styles.cohortTag, { backgroundColor: '#FEF3C7' }]}>
+                  <Text style={[styles.cohortTagText, { color: '#92400E' }]}>
+                    {ncdCount} NCD
+                  </Text>
+                </View>
+              ) : null}
             </View>
             {h.pendingActivities.length > 0 && (
               <View style={styles.pendingRow}>
                 <Timer size={13} color="#B45309" />
-                <Text style={styles.pendingText}>{h.pendingActivities[0]}</Text>
+                <Text style={styles.pendingText} numberOfLines={1}>
+                  {h.pendingActivities[0]}
+                  {h.pendingActivities.length > 1 ? ` (+${h.pendingActivities.length - 1} more)` : ''}
+                </Text>
               </View>
             )}
           </View>
@@ -289,6 +327,212 @@ export function EmergencyIcon({ name, color, size }: { name: string; color: stri
   }
 }
 
+export function navigateBackSafe(fallback: Href = '/') {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace(fallback);
+  }
+}
+
+export function BackButtonRow({
+  label = 'Back',
+  fallback = '/',
+}: {
+  label?: string;
+  fallback?: Href;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.backRow}
+      onPress={() => navigateBackSafe(fallback)}
+      activeOpacity={0.8}
+    >
+      <ArrowLeft size={18} color={palette.primary} strokeWidth={2.2} />
+      <Text style={styles.backRowText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+export function BackendStatusBanner({ compact = false }: { compact?: boolean }) {
+  const {
+    isLoadingBackend,
+    isSyncing,
+    backendConnected,
+    syncError,
+    clearSyncError,
+    isOnline,
+    toggleOnline,
+    pendingSyncCount,
+    syncNow,
+    refreshFromBackend,
+  } = useAppStore();
+
+  if (isSyncing || isLoadingBackend) {
+    return (
+      <View style={[styles.statusBanner, styles.statusLoading, compact && styles.statusCompact]}>
+        <ActivityIndicator size="small" color={palette.primary} />
+        <Text style={[styles.statusText, { color: palette.primary }]}>
+          {isSyncing
+            ? 'Syncing local records with Chandrapuri backend...'
+            : 'Loading HC05 register and daily visits...'}
+        </Text>
+      </View>
+    );
+  }
+
+  if (syncError) {
+    return (
+      <View style={[styles.statusBanner, styles.statusWarn, compact && styles.statusCompact]}>
+        <AlertCircle size={15} color="#B45309" strokeWidth={2} />
+        <Text style={[styles.statusText, { color: '#92400E', flex: 1 }]}>{syncError}</Text>
+        {isOnline ? (
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={() => (pendingSyncCount > 0 ? syncNow() : void refreshFromBackend())}
+            activeOpacity={0.8}
+          >
+            <RefreshCw size={12} color="#92400E" />
+            <Text style={styles.retryText}>Retry</Text>
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity onPress={clearSyncError} hitSlop={8} activeOpacity={0.7}>
+          <X size={15} color="#92400E" />
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (!isOnline) {
+    return (
+      <View style={[styles.statusBanner, styles.statusWarn, compact && styles.statusCompact]}>
+        <WifiOff size={15} color="#B45309" strokeWidth={2} />
+        <Text style={[styles.statusText, { color: '#92400E', flex: 1 }]}>
+          Offline Mode — changes saved locally on device
+          {pendingSyncCount > 0 ? ` (${pendingSyncCount} queued)` : ''}
+        </Text>
+        <TouchableOpacity style={styles.retryBtn} onPress={toggleOnline} activeOpacity={0.8}>
+          <RefreshCw size={12} color="#92400E" />
+          <Text style={styles.retryText}>Go Online</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (backendConnected === false) {
+    return (
+      <View style={[styles.statusBanner, styles.statusWarn, compact && styles.statusCompact]}>
+        <WifiOff size={15} color="#B45309" strokeWidth={2} />
+        <Text style={[styles.statusText, { color: '#92400E', flex: 1 }]}>
+          Backend unreachable — showing cached on-device data
+          {pendingSyncCount > 0 ? ` (${pendingSyncCount} queued)` : ''}
+        </Text>
+        <TouchableOpacity
+          style={styles.retryBtn}
+          onPress={() => void refreshFromBackend()}
+          activeOpacity={0.8}
+        >
+          <RefreshCw size={12} color="#92400E" />
+          <Text style={styles.retryText}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (backendConnected === true && pendingSyncCount > 0) {
+    return (
+      <View style={[styles.statusBanner, styles.statusLoading, compact && styles.statusCompact]}>
+        <AlertCircle size={15} color={palette.primary} strokeWidth={2} />
+        <Text style={[styles.statusText, { color: palette.primaryDark, flex: 1 }]}>
+          {pendingSyncCount} local change{pendingSyncCount === 1 ? '' : 's'} ready to upload
+        </Text>
+        <TouchableOpacity
+          style={[styles.retryBtn, { backgroundColor: '#DCFCE7' }]}
+          onPress={syncNow}
+          activeOpacity={0.8}
+        >
+          <RefreshCw size={12} color={palette.primaryDark} />
+          <Text style={[styles.retryText, { color: palette.primaryDark }]}>Sync Now</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  return null;
+}
+
+export function AreaScopeToggle({ compact = false }: { compact?: boolean }) {
+  const { areaScope, setAreaScope, activeAsha } = useAppStore();
+  const villagesText = activeAsha.villages.join(', ');
+
+  return (
+    <View style={[styles.scopeWrap, compact && styles.scopeWrapCompact]}>
+      <TouchableOpacity
+        style={[styles.scopeBtn, areaScope === 'my_villages' && styles.scopeBtnActive]}
+        onPress={() => setAreaScope('my_villages')}
+        activeOpacity={0.85}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.scopeText, areaScope === 'my_villages' && styles.scopeTextActive]}
+        >
+          {compact ? 'My Villages' : `My Villages (${villagesText})`}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.scopeBtn, areaScope === 'all_chandrapuri' && styles.scopeBtnActive]}
+        onPress={() => setAreaScope('all_chandrapuri')}
+        activeOpacity={0.85}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.scopeText, areaScope === 'all_chandrapuri' && styles.scopeTextActive]}
+        >
+          All Chandrapuri
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+export function AppShellTopBar({ showEmergency = true }: { showEmergency?: boolean }) {
+  const { activeAsha, endSession } = useAppStore();
+
+  return (
+    <View style={styles.shellBar}>
+      <TouchableOpacity
+        style={styles.shellWorkerBtn}
+        onPress={endSession}
+        activeOpacity={0.8}
+      >
+        <UserCheck size={15} color={palette.primary} strokeWidth={2.2} />
+        <View style={{ flexShrink: 1 }}>
+          <Text numberOfLines={1} style={styles.shellWorkerName}>
+            {activeAsha.name.split(' ')[0]} · Switch
+          </Text>
+          <Text numberOfLines={1} style={styles.shellWorkerVillages}>
+            {activeAsha.villages.join(', ')}
+          </Text>
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.shellRight}>
+        <AreaScopeToggle compact />
+        {showEmergency ? (
+          <TouchableOpacity
+            style={styles.sosBtn}
+            onPress={() => router.push('/(tabs)/emergency')}
+            activeOpacity={0.85}
+          >
+            <Siren size={15} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.sosBtnText}>SOS</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 export { Phone };
 
 const styles = StyleSheet.create({
@@ -296,6 +540,8 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
     borderRadius: radius.md,
     padding: spacing.md,
+    borderWidth: 1,
+    borderColor: '#E7EEE9',
     ...shadow.card,
   },
   sectionTitle: {
@@ -348,7 +594,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  statCard: { flex: 1, borderRadius: radius.md, padding: spacing.md, gap: 2 },
+  statCard: {
+    flex: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.05)',
+  },
   statIcon: { marginBottom: 4 },
   statValue: { fontSize: 22, fontFamily: 'Inter-Bold' },
   statLabel: {
@@ -380,7 +633,18 @@ const styles = StyleSheet.create({
   },
   riskBadgeText: { fontSize: 9, fontFamily: 'Inter-Bold', color: palette.error },
   householdMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
-  householdMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary },
+  householdMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary, flexShrink: 1 },
+  cohortTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  cohortTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F1F5F3',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  cohortTagText: { fontSize: 10, fontFamily: 'Inter-SemiBold', color: palette.textSecondary },
   pendingRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -401,6 +665,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: '#E7EEE9',
     ...shadow.card,
   },
   visitIcon: {
@@ -415,8 +681,9 @@ const styles = StyleSheet.create({
   visitTitle: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, flex: 1 },
   visitSubtitle: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary },
   header: {
-    padding: spacing.lg,
-    paddingTop: Platform.OS === 'android' ? spacing.lg : spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: 28,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
   },
@@ -454,4 +721,134 @@ const styles = StyleSheet.create({
   },
   dot: { width: 7, height: 7, borderRadius: 4 },
   pillText: { fontSize: 12, fontFamily: 'Inter-SemiBold' },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+  },
+  backRowText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 9,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+  },
+  statusCompact: {
+    marginHorizontal: 0,
+    marginTop: 0,
+    marginBottom: spacing.sm,
+  },
+  statusLoading: {
+    backgroundColor: '#E7F3EC',
+    borderColor: '#C6E3D6',
+  },
+  statusWarn: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  statusText: {
+    fontSize: 12,
+    fontFamily: 'Inter-Medium',
+    lineHeight: 16,
+  },
+  retryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: '#FDE68A',
+  },
+  retryText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: '#92400E',
+  },
+  scopeWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#E7EFEA',
+    borderRadius: 999,
+    padding: 3,
+    gap: 3,
+    alignSelf: 'flex-start',
+  },
+  scopeWrapCompact: {
+    padding: 2,
+  },
+  scopeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  scopeBtnActive: {
+    backgroundColor: palette.primary,
+  },
+  scopeText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textSecondary,
+  },
+  scopeTextActive: {
+    color: '#FFFFFF',
+  },
+  shellBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+    backgroundColor: palette.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+  },
+  shellWorkerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: '#F0F7F3',
+    flexShrink: 1,
+  },
+  shellWorkerName: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textPrimary,
+  },
+  shellWorkerVillages: {
+    fontSize: 10,
+    fontFamily: 'Inter-Medium',
+    color: palette.textTertiary,
+  },
+  shellRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sosBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  sosBtnText: {
+    fontSize: 12,
+    fontFamily: 'Inter-Bold',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
 });

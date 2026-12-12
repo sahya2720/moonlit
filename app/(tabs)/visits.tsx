@@ -1,20 +1,36 @@
-import { Card, Chip, EmptyState, PrimaryButton, PriorityBadge, ScreenHeader } from '@/components/ui';
+import {
+  AreaScopeToggle,
+  BackendStatusBanner,
+  Card,
+  Chip,
+  EmptyState,
+  PrimaryButton,
+  PriorityBadge,
+  ScreenHeader,
+} from '@/components/ui';
+import { CHANDRAPURI_VILLAGES } from '@/data/households';
+import { t } from '@/data/i18n';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
+import type { Priority, Visit, VisitType } from '@/types';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   Activity,
   Baby,
   Calendar,
   Check,
   ClipboardList,
-  Droplet,
   HeartPulse,
+  Home,
   Plus,
   Scale,
+  Search,
   Syringe,
+  X,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
   Modal,
   ScrollView,
   StyleSheet,
@@ -25,7 +41,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const FILTERS = ['All', 'High', 'Medium', 'Low'] as const;
+const PRIORITY_FILTERS = ['All', 'P1 High', 'P2 Medium', 'P3 Low'] as const;
+const STATUS_FILTERS = ['All Status', 'Overdue', 'Due Today', 'Due This Week'] as const;
+const COMPLETION_FILTERS = ['Pending', 'All', 'Completed'] as const;
+const VISIT_TYPES: VisitType[] = [
+  'ANC Checkup',
+  'Newborn Check',
+  'Immunisation',
+  'Growth Monitoring',
+  'BP Check',
+  'Diabetes Follow-up',
+  'General Follow-up',
+];
 
 function visitIcon(type: string) {
   if (type.includes('ANC') || type.includes('Newborn'))
@@ -37,24 +64,136 @@ function visitIcon(type: string) {
   return <Activity size={20} color={palette.primary} strokeWidth={2} />;
 }
 
+function formatStatusLabel(status?: Visit['status']): { label: string; bg: string; fg: string } | null {
+  if (status === 'overdue') return { label: 'OVERDUE', bg: '#FEE2E2', fg: '#B91C1C' };
+  if (status === 'due_today') return { label: 'DUE TODAY', bg: '#FEF3C7', fg: '#B45309' };
+  if (status === 'due_this_week') return { label: 'DUE THIS WEEK', bg: '#CCFBF1', fg: '#0F766E' };
+  return null;
+}
+
 export default function VisitsScreen() {
-  const { visits, toggleVisitCompleted, addVisit: addVisitToStore, households } = useAppStore();
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
+  const params = useLocalSearchParams<{ openAdd?: string; householdId?: string }>();
+  const {
+    visits,
+    scopedVisits,
+    areaScope,
+    setAreaScope,
+    activeAsha,
+    language,
+    toggleVisitCompleted,
+    updateVisitNotes,
+    addVisit: addVisitToStore,
+    households,
+    scopedHouseholds,
+  } = useAppStore();
+
+  const [filter, setFilter] = useState<(typeof PRIORITY_FILTERS)[number]>('All');
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>('All Status');
+  const [completionFilter, setCompletionFilter] = useState<(typeof COMPLETION_FILTERS)[number]>('All');
+  const [searchQuery, setSearchQuery] = useState('');
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [noteText, setNoteText] = useState('');
-  const [showAdd, setShowAdd] = useState(false);
 
-  const completed = visits.filter((v) => v.completed).length;
-  const progress = visits.length ? completed / visits.length : 0;
+  const [showAdd, setShowAdd] = useState(false);
+  const [newPatient, setNewPatient] = useState('');
+  const [newHouseholdQuery, setNewHouseholdQuery] = useState('');
+  const [newVillage, setNewVillage] = useState('');
+  const [newType, setNewType] = useState<VisitType>('General Follow-up');
+  const [newPriority, setNewPriority] = useState<Priority>('medium');
+  const [newDueItem, setNewDueItem] = useState('');
+  const [newNotes, setNewNotes] = useState('');
+  const [addError, setAddError] = useState<string | null>(null);
+  const lastHandledAddKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    if (params.openAdd !== '1') return;
+    const key = `${params.openAdd}:${params.householdId ?? ''}`;
+    if (lastHandledAddKeyRef.current === key) return;
+    lastHandledAddKeyRef.current = key;
+    const timer = setTimeout(() => {
+      const targetHh =
+        (params.householdId ? households.find((h) => h.id === params.householdId) : undefined) ??
+        scopedHouseholds[0] ??
+        households[0];
+      setNewPatient(targetHh?.members[0]?.name ?? '');
+      setNewHouseholdQuery(targetHh ? `${targetHh.familyName} (${targetHh.id})` : '');
+      setNewVillage(targetHh?.village ?? activeAsha.villages[0] ?? 'Amrapur');
+      setNewType('General Follow-up');
+      setNewPriority('medium');
+      setNewDueItem('');
+      setNewNotes('');
+      setAddError(null);
+      setShowAdd(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [params.openAdd, params.householdId, households, scopedHouseholds, activeAsha.villages]);
+
+  const completed = scopedVisits.filter((v) => v.completed).length;
+  const progress = scopedVisits.length ? completed / scopedVisits.length : 0;
+
+  const statusCounts = useMemo(() => {
+    let overdue = 0;
+    let dueToday = 0;
+    let dueWeek = 0;
+    for (const v of scopedVisits) {
+      if (v.completed) continue;
+      if (v.status === 'overdue') overdue += 1;
+      else if (v.status === 'due_today') dueToday += 1;
+      else dueWeek += 1;
+    }
+    return { overdue, dueToday, dueWeek };
+  }, [scopedVisits]);
 
   const filtered = useMemo(() => {
-    const list =
-      filter === 'All' ? visits : visits.filter((v) => v.priority === filter.toLowerCase());
+    const q = searchQuery.trim().toLowerCase();
     const order = { high: 0, medium: 1, low: 2 } as const;
-    return [...list].sort(
-      (a, b) => order[a.priority] - order[b.priority] || a.time.localeCompare(b.time)
-    );
-  }, [visits, filter]);
+    const statusOrder = { overdue: 0, due_today: 1, due_this_week: 2 } as const;
+
+    return scopedVisits
+      .filter((v) => {
+        if (completionFilter === 'Pending' && v.completed) return false;
+        if (completionFilter === 'Completed' && !v.completed) return false;
+        if (filter === 'P1 High' && v.priority !== 'high' && v.vis_priority !== 1) return false;
+        if (filter === 'P2 Medium' && v.priority !== 'medium' && v.vis_priority !== 2) return false;
+        if (filter === 'P3 Low' && v.priority !== 'low' && v.vis_priority !== 3) return false;
+        if (statusFilter === 'Overdue' && v.status !== 'overdue') return false;
+        if (statusFilter === 'Due Today' && v.status !== 'due_today') return false;
+        if (statusFilter === 'Due This Week' && v.status !== 'due_this_week') return false;
+        if (q) {
+          const hay = [
+            v.patientName,
+            v.member_id ?? '',
+            v.due_item ?? '',
+            v.village,
+            v.householdId,
+            v.householdName,
+            v.type,
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const pDiff = (a.vis_priority ?? order[a.priority] + 1) - (b.vis_priority ?? order[b.priority] + 1);
+        if (pDiff !== 0) return pDiff;
+        const sA = a.status ? statusOrder[a.status] : 9;
+        const sB = b.status ? statusOrder[b.status] : 9;
+        if (sA !== sB) return sA - sB;
+        return (a.due_date ?? a.time).localeCompare(b.due_date ?? b.time);
+      });
+  }, [scopedVisits, completionFilter, filter, statusFilter, searchQuery]);
+
+  const modalSuggestedHouseholds = useMemo(() => {
+    const base = scopedHouseholds.length > 0 ? scopedHouseholds : households;
+    return base.slice(0, 6);
+  }, [scopedHouseholds, households]);
+
+  const orderedModalVillages = useMemo(() => {
+    const rest = CHANDRAPURI_VILLAGES.filter((v) => !activeAsha.villages.includes(v));
+    return [...activeAsha.villages, ...rest];
+  }, [activeAsha.villages]);
 
   const openNotes = (id: string, existing?: string) => {
     setNoteText(existing ?? '');
@@ -62,23 +201,190 @@ export default function VisitsScreen() {
   };
 
   const saveNotes = () => {
-    if (notesFor) toggleVisitCompleted(notesFor, noteText.trim() || undefined);
+    if (notesFor) {
+      updateVisitNotes(notesFor, noteText);
+    }
     setNotesFor(null);
+  };
+
+  const openAddModal = () => {
+    const firstHh = scopedHouseholds[0] ?? households[0];
+    setNewPatient('');
+    setNewHouseholdQuery(firstHh ? `${firstHh.familyName} (${firstHh.id})` : '');
+    setNewVillage(firstHh?.village ?? activeAsha.villages[0] ?? 'Amrapur');
+    setNewType('General Follow-up');
+    setNewPriority('medium');
+    setNewDueItem('');
+    setNewNotes('');
+    setAddError(null);
+    setShowAdd(true);
+  };
+
+  const submitAddVisit = () => {
+    const trimmedPatient = newPatient.trim();
+    if (!trimmedPatient) {
+      setAddError('Please enter the patient name.');
+      return;
+    }
+
+    const qLower = newHouseholdQuery.trim().toLowerCase();
+    const matchedHh =
+      households.find(
+        (h) =>
+          h.id.toLowerCase() === qLower ||
+          `${h.familyName} (${h.id})`.toLowerCase() === qLower
+      ) ??
+      scopedHouseholds[0] ??
+      households[0];
+
+    const visPrio = newPriority === 'high' ? 1 : newPriority === 'medium' ? 2 : 3;
+    const dueItemCode = newDueItem.trim() || newType;
+
+    addVisitToStore({
+      id: `V-CUSTOM-${Date.now()}`,
+      householdId: matchedHh?.id ?? 'HH-LOCAL',
+      householdName: matchedHh
+        ? `${matchedHh.familyName} (${matchedHh.id})`
+        : newHouseholdQuery.trim() || 'Local Family',
+      village: newVillage.trim() || matchedHh?.village || activeAsha.villages[0] || 'Amrapur',
+      patientName: trimmedPatient,
+      type: newType,
+      priority: newPriority,
+      vis_priority: visPrio,
+      due_item: dueItemCode,
+      status: newPriority === 'low' ? 'due_this_week' : 'due_today',
+      due_date: '2026-10-26',
+      time: '05:00 PM',
+      completed: false,
+      notes: newNotes.trim() || undefined,
+    });
+    setShowAdd(false);
+  };
+
+  const renderVisitCard = ({ item: v }: { item: Visit }) => {
+    const statusTag = formatStatusLabel(v.status);
+    return (
+      <Card style={{ marginBottom: spacing.sm }}>
+        <View style={styles.visitRow}>
+          <View style={[styles.visitIcon, v.completed && { backgroundColor: '#E7F3EC' }]}>
+            {v.completed ? <Check size={20} color={palette.primary} strokeWidth={2.5} /> : visitIcon(v.type)}
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.titleRow}>
+              <Text
+                style={[
+                  styles.visitTitle,
+                  v.completed && { textDecorationLine: 'line-through', color: palette.textTertiary },
+                ]}
+              >
+                {v.due_item ? `${v.due_item} · ${v.type}` : v.type}
+              </Text>
+              <PriorityBadge priority={v.priority} />
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() =>
+                router.push({ pathname: '/(tabs)/household-detail', params: { id: v.householdId } })
+              }
+            >
+              <Text style={styles.visitMeta}>
+                {v.patientName}
+                {v.member_id ? ` · ${v.member_id}` : ''} · {v.householdName.split(' (')[0]} · {v.village}
+              </Text>
+            </TouchableOpacity>
+            <View style={styles.metaBadgesRow}>
+              {v.vis_priority !== undefined && (
+                <View style={styles.visPill}>
+                  <Text style={styles.visPillText}>P{v.vis_priority}</Text>
+                </View>
+              )}
+              {statusTag && (
+                <View style={[styles.visPill, { backgroundColor: statusTag.bg }]}>
+                  <Text style={[styles.visPillText, { color: statusTag.fg }]}>{statusTag.label}</Text>
+                </View>
+              )}
+              <Text style={styles.visitTime}>
+                {v.due_date ? `Due ${v.due_date} · ` : ''}
+                {v.time}
+              </Text>
+            </View>
+            {v.dangerSigns && v.dangerSigns.length > 0 && !v.completed && (
+              <View style={styles.dangerRow}>
+                {v.dangerSigns.map((d) => (
+                  <View key={d} style={styles.dangerChip}>
+                    <Text style={styles.dangerChipText}>{d}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {v.notes ? <Text style={styles.notePreview}>&ldquo;{v.notes}&rdquo;</Text> : null}
+          </View>
+        </View>
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={[styles.actionBtn, v.completed && styles.undoBtn]}
+            onPress={() => toggleVisitCompleted(v.id)}
+            activeOpacity={0.85}
+          >
+            <Check size={15} color={v.completed ? '#B45309' : '#FFFFFF'} strokeWidth={2.5} />
+            <Text style={[styles.actionBtnText, v.completed && { color: '#B45309' }]}>
+              {v.completed ? 'Undo' : 'Mark Done'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.notesBtn]}
+            onPress={() => openNotes(v.id, v.notes)}
+            activeOpacity={0.85}
+          >
+            <ClipboardList size={15} color={palette.primary} strokeWidth={2} />
+            <Text style={[styles.actionBtnText, { color: palette.primary }]}>
+              {v.notes ? 'Notes' : 'Note'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.householdBtn]}
+            onPress={() =>
+              router.push({ pathname: '/(tabs)/household-detail', params: { id: v.householdId } })
+            }
+            activeOpacity={0.85}
+          >
+            <Home size={14} color={palette.textSecondary} strokeWidth={2} />
+            <Text style={[styles.actionBtnText, { color: palette.textSecondary }]}>Family</Text>
+          </TouchableOpacity>
+        </View>
+      </Card>
+    );
   };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
       <ScreenHeader
-        title="Daily Visit Planner"
-        subtitle="Prioritised visit list for today"
+        title={t('dailyVisitPlanner', language)}
+        subtitle={
+          areaScope === 'my_villages'
+            ? `${scopedVisits.length} VIS visits in ${activeAsha.villages.join(', ')} (${visits.length} total block)`
+            : `All Chandrapuri VIS-1..6 schedule (${visits.length} visits)`
+        }
         icon={<Calendar size={22} color="#FFFFFF" strokeWidth={2} />}
       />
+      <BackendStatusBanner />
+
+      <View style={styles.scopeWrap}>
+        <View style={styles.scopeTopRow}>
+          <AreaScopeToggle />
+          <View style={styles.triageMini}>
+            <Text style={styles.triageMiniText}>
+              {statusCounts.overdue} overdue · {statusCounts.dueToday} today · {statusCounts.dueWeek} week
+            </Text>
+          </View>
+        </View>
+      </View>
 
       <View style={styles.progressWrap}>
         <View style={styles.progressHeader}>
-          <Text style={styles.progressLabel}>Today's progress</Text>
+          <Text style={styles.progressLabel}>Today&apos;s progress</Text>
           <Text style={styles.progressValue}>
-            {completed} of {visits.length} completed
+            {completed} of {scopedVisits.length} completed ({filtered.length} shown)
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -86,97 +392,87 @@ export default function VisitsScreen() {
         </View>
       </View>
 
+      <View style={styles.searchWrap}>
+        <View style={styles.searchBar}>
+          <Search size={16} color={palette.textTertiary} strokeWidth={2} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search patient, member ID, due item, village…"
+            placeholderTextColor={palette.textTertiary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery ? (
+            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8}>
+              <X size={15} color={palette.textTertiary} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+
       <View style={styles.chipsRow}>
-        {FILTERS.map((f) => (
-          <Chip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
-        ))}
-        <View style={{ flex: 1 }} />
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAdd(true)} activeOpacity={0.85}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center' }}>
+          {PRIORITY_FILTERS.map((f) => (
+            <Chip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
+          ))}
+        </ScrollView>
+        <TouchableOpacity style={styles.addBtn} onPress={openAddModal} activeOpacity={0.85}>
           <Plus size={18} color="#FFFFFF" strokeWidth={2.5} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-        {filtered.map((v) => (
-          <Card key={v.id} style={{ marginBottom: spacing.sm }}>
-            <View style={styles.visitRow}>
-              <View
-                style={[
-                  styles.visitIcon,
-                  v.completed && { backgroundColor: '#E7F3EC' },
-                ]}
-              >
-                {v.completed ? (
-                  <Check size={20} color={palette.primary} strokeWidth={2.5} />
-                ) : (
-                  visitIcon(v.type)
-                )}
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={styles.titleRow}>
-                  <Text
-                    style={[
-                      styles.visitTitle,
-                      v.completed && { textDecorationLine: 'line-through', color: palette.textTertiary },
-                    ]}
-                  >
-                    {v.type}
-                  </Text>
-                  <PriorityBadge priority={v.priority} />
-                </View>
-                <Text style={styles.visitMeta}>
-                  {v.patientName} · {v.householdName.split(' (')[0]} · {v.village}
-                </Text>
-                <Text style={styles.visitTime}>{v.time}</Text>
-                {v.dangerSigns && v.dangerSigns.length > 0 && !v.completed && (
-                  <View style={styles.dangerRow}>
-                    {v.dangerSigns.map((d) => (
-                      <View key={d} style={styles.dangerChip}>
-                        <Text style={styles.dangerChipText}>{d}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                {v.notes ? <Text style={styles.notePreview}>“{v.notes}”</Text> : null}
-              </View>
+      <View style={styles.statusChipsWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {COMPLETION_FILTERS.map((cf) => (
+            <Chip
+              key={cf}
+              label={cf}
+              active={completionFilter === cf}
+              onPress={() => setCompletionFilter(cf)}
+            />
+          ))}
+          {STATUS_FILTERS.map((sf) => (
+            <Chip
+              key={sf}
+              label={sf}
+              active={statusFilter === sf}
+              onPress={() => setStatusFilter(sf)}
+            />
+          ))}
+        </ScrollView>
+      </View>
+
+      <FlatList
+        data={filtered}
+        keyExtractor={(v) => v.id}
+        renderItem={renderVisitCard}
+        contentContainerStyle={styles.list}
+        initialNumToRender={20}
+        maxToRenderPerBatch={25}
+        windowSize={7}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          scopedVisits.length === 0 && visits.length > 0 && areaScope === 'my_villages' ? (
+            <View style={{ alignItems: 'center', paddingBottom: spacing.md }}>
+              <EmptyState
+                title="No due visits in selected villages"
+                message={`No VIS-1..6 visits matched ${activeAsha.villages.join(', ')}.`}
+              />
+              <PrimaryButton
+                label="View All Chandrapuri"
+                small
+                onPress={() => setAreaScope('all_chandrapuri')}
+              />
             </View>
-            <View style={styles.actionRow}>
-              <TouchableOpacity
-                style={[styles.actionBtn, v.completed && styles.undoBtn]}
-                onPress={() => toggleVisitCompleted(v.id)}
-                activeOpacity={0.85}
-              >
-                <Check size={15} color={v.completed ? '#B45309' : '#FFFFFF'} strokeWidth={2.5} />
-                <Text
-                  style={[
-                    styles.actionBtnText,
-                    v.completed && { color: '#B45309' },
-                  ]}
-                >
-                  {v.completed ? 'Undo' : 'Mark Done'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.notesBtn]}
-                onPress={() => openNotes(v.id, v.notes)}
-                activeOpacity={0.85}
-              >
-                <ClipboardList size={15} color={palette.primary} strokeWidth={2} />
-                <Text style={[styles.actionBtnText, { color: palette.primary }]}>
-                  {v.notes ? 'Edit Notes' : 'Add Notes'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </Card>
-        ))}
-        {filtered.length === 0 && (
-          <EmptyState
-            title="No visits in this filter"
-            message="Change the priority filter or add a new visit."
-          />
-        )}
-        <View style={{ height: spacing.xl }} />
-      </ScrollView>
+          ) : (
+            <EmptyState
+              title="No visits match these filters"
+              message="Adjust the search, priority, completion, or status filter."
+            />
+          )
+        }
+        ListFooterComponent={<View style={{ height: spacing.xl }} />}
+      />
 
       <Modal visible={notesFor !== null} transparent animationType="fade">
         <View style={styles.modalOverlay}>
@@ -202,36 +498,107 @@ export default function VisitsScreen() {
 
       <Modal visible={showAdd} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add Visit</Text>
-            <Text style={styles.modalSubtitle}>
-              In this prototype, visits are pre-scheduled in the demo data. Adding creates a sample
-              follow-up visit for the first household.
-            </Text>
-            <PrimaryButton
-              label="Create Sample Visit"
-              small
-              onPress={() => {
-                const h = households[0];
-                if (!h) return;
-                addVisitToStore({
-                  id: `V-${Math.floor(300 + Math.random() * 699)}`,
-                  householdId: h.id,
-                  householdName: `${h.familyName} (${h.id})`,
-                  village: h.village,
-                  patientName: h.members[0].name,
-                  type: 'General Follow-up',
-                  priority: 'low',
-                  time: '17:30',
-                  completed: false,
-                });
-                setShowAdd(false);
-              }}
-            />
-            <TouchableOpacity onPress={() => setShowAdd(false)} style={styles.modalCancel}>
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
+          <ScrollView contentContainerStyle={styles.modalScrollCenter} keyboardShouldPersistTaps="handled">
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Schedule Visit</Text>
+              <Text style={styles.fieldLabel}>Quick Pick Household</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
+                {modalSuggestedHouseholds.map((hh) => {
+                  const label = `${hh.headName || hh.familyName} (${hh.id})`;
+                  return (
+                    <Chip
+                      key={hh.id}
+                      label={label}
+                      active={
+                        newHouseholdQuery === `${hh.familyName} (${hh.id})` ||
+                        newHouseholdQuery === hh.id
+                      }
+                      onPress={() => {
+                        setNewHouseholdQuery(`${hh.familyName} (${hh.id})`);
+                        setNewVillage(hh.village);
+                        if (!newPatient.trim() && hh.members[0]) {
+                          setNewPatient(hh.members[0].name);
+                        }
+                      }}
+                    />
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.fieldLabel}>Patient name *</Text>
+              <TextInput
+                style={styles.modalFieldInput}
+                placeholder="e.g. Sunita Devi"
+                placeholderTextColor={palette.textTertiary}
+                value={newPatient}
+                onChangeText={(val) => {
+                  setNewPatient(val);
+                  if (addError) setAddError(null);
+                }}
+              />
+              <Text style={styles.fieldLabel}>Household / ID</Text>
+              <TextInput
+                style={styles.modalFieldInput}
+                placeholder="e.g. HH-014Q8O"
+                placeholderTextColor={palette.textTertiary}
+                value={newHouseholdQuery}
+                onChangeText={setNewHouseholdQuery}
+              />
+              <Text style={styles.fieldLabel}>Village</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4, marginBottom: 6 }}>
+                {orderedModalVillages.map((v) => (
+                  <Chip key={v} label={v} active={newVillage === v} onPress={() => setNewVillage(v)} />
+                ))}
+              </ScrollView>
+              <TextInput
+                style={styles.modalFieldInput}
+                placeholder="e.g. Amrapur"
+                placeholderTextColor={palette.textTertiary}
+                value={newVillage}
+                onChangeText={setNewVillage}
+              />
+              <Text style={styles.fieldLabel}>Visit Type</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
+                {VISIT_TYPES.map((vt) => (
+                  <Chip key={vt} label={vt} active={newType === vt} onPress={() => setNewType(vt)} />
+                ))}
+              </ScrollView>
+              <Text style={styles.fieldLabel}>Priority Tier</Text>
+              <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: 4 }}>
+                {(['high', 'medium', 'low'] as const).map((p) => (
+                  <Chip
+                    key={p}
+                    label={p === 'high' ? 'High (P1)' : p === 'medium' ? 'Medium (P2)' : 'Low (P3)'}
+                    active={newPriority === p}
+                    onPress={() => setNewPriority(p)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.fieldLabel}>Due Item Code (optional)</Text>
+              <TextInput
+                style={styles.modalFieldInput}
+                placeholder="e.g. ANC-2, Penta-2, MUAC-check"
+                placeholderTextColor={palette.textTertiary}
+                value={newDueItem}
+                onChangeText={setNewDueItem}
+              />
+              <Text style={styles.fieldLabel}>Notes (optional)</Text>
+              <TextInput
+                style={styles.modalFieldInput}
+                placeholder="Follow-up instructions"
+                placeholderTextColor={palette.textTertiary}
+                value={newNotes}
+                onChangeText={setNewNotes}
+              />
+              {addError ? <Text style={styles.errorText}>{addError}</Text> : null}
+              <View style={styles.modalActions}>
+                <TouchableOpacity onPress={() => setShowAdd(false)} style={styles.modalCancel}>
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <PrimaryButton label="Save Visit" small onPress={submitAddVisit} />
+              </View>
+            </View>
+          </ScrollView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -239,9 +606,31 @@ export default function VisitsScreen() {
 }
 
 const styles = StyleSheet.create({
+  scopeWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  scopeTopRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  triageMini: {
+    backgroundColor: '#F0F7F3',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  triageMiniText: {
+    fontSize: 11,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.primaryDark,
+  },
   progressWrap: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
   },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   progressLabel: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
@@ -253,11 +642,34 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   progressFill: { height: 10, borderRadius: 5, backgroundColor: palette.primary },
+  searchWrap: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: palette.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: spacing.md,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 9,
+    fontSize: 13,
+    fontFamily: 'Inter-Regular',
+    color: palette.textPrimary,
+  },
   chipsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  statusChipsWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xs,
   },
   addBtn: {
@@ -268,84 +680,131 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  list: { padding: spacing.lg, paddingTop: spacing.sm },
+  list: { padding: spacing.lg, paddingTop: spacing.xs },
   visitRow: { flexDirection: 'row', gap: spacing.sm },
   visitIcon: {
     width: 42,
     height: 42,
-    borderRadius: 13,
-    backgroundColor: '#E7F3EC',
+    borderRadius: 12,
+    backgroundColor: '#F0F7F3',
     alignItems: 'center',
     justifyContent: 'center',
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   visitTitle: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, flex: 1 },
-  visitMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textSecondary, marginTop: 2 },
-  visitTime: { fontSize: 11, fontFamily: 'Inter-SemiBold', color: palette.textTertiary, marginTop: 2 },
-  dangerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
+  visitMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.primaryDark, marginTop: 2 },
+  metaBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 5,
+  },
+  visPill: {
+    backgroundColor: '#E7F3EC',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  visPillText: { fontSize: 10, fontFamily: 'Inter-Bold', color: palette.primary },
+  visitTime: { fontSize: 11, fontFamily: 'Inter-Medium', color: palette.textTertiary },
+  dangerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6 },
   dangerChip: {
     backgroundColor: '#FEE2E2',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  dangerChipText: { fontSize: 10, fontFamily: 'Inter-SemiBold', color: '#B91C1C' },
+  dangerChipText: { fontSize: 10, fontFamily: 'Inter-SemiBold', color: '#DC2626' },
   notePreview: {
     fontSize: 12,
     fontFamily: 'Inter-Regular',
-    color: palette.textSecondary,
     fontStyle: 'italic',
+    color: palette.textSecondary,
     marginTop: 6,
   },
-  actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  actionRow: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm },
   actionBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: palette.primary,
     borderRadius: 10,
-    paddingVertical: 10,
+    paddingVertical: 9,
   },
   undoBtn: { backgroundColor: '#FEF3C7' },
-  notesBtn: { backgroundColor: '#E7F3EC' },
-  actionBtnText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
+  notesBtn: {
+    backgroundColor: '#E7F3EC',
+  },
+  householdBtn: {
+    flex: 0.75,
+    backgroundColor: '#F1F5F3',
+  },
+  actionBtnText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(20, 40, 32, 0.5)',
-    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     justifyContent: 'center',
     padding: spacing.lg,
+  },
+  modalScrollCenter: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   modalCard: {
     backgroundColor: palette.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
     width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
   },
-  modalTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  modalSubtitle: {
-    fontSize: 13,
-    fontFamily: 'Inter-Regular',
-    color: palette.textTertiary,
-    lineHeight: 19,
-    marginTop: spacing.xs,
+  modalTitle: { fontSize: 17, fontFamily: 'Inter-Bold', color: palette.textPrimary, marginBottom: spacing.xs },
+  fieldLabel: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textSecondary,
+    marginTop: spacing.sm,
   },
-  noteInput: {
+  modalFieldInput: {
+    marginTop: 4,
     backgroundColor: palette.background,
+    borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 12,
-    padding: spacing.md,
-    minHeight: 100,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 9,
+    fontSize: 14,
+    fontFamily: 'Inter-Regular',
+    color: palette.textPrimary,
+  },
+  noteInput: {
+    minHeight: 90,
+    backgroundColor: palette.background,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: spacing.sm,
     fontSize: 14,
     fontFamily: 'Inter-Regular',
     color: palette.textPrimary,
     textAlignVertical: 'top',
+  },
+  errorText: {
+    marginTop: spacing.xs,
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: '#DC2626',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: spacing.md,
     marginTop: spacing.md,
   },
-  modalActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  modalCancel: { flex: 1, alignItems: 'center', paddingVertical: 12 },
-  modalCancelText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textTertiary },
+  modalCancel: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  modalCancelText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textTertiary },
 });

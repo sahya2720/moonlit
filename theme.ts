@@ -6,7 +6,7 @@ export const palette = {
   border: '#E2E8E4',
   textPrimary: '#1A2B24',
   textSecondary: '#4B5F56',
-  textTertiary: '#8AA096',
+  textTertiary: '#5E746A',
   error: '#DC2626',
   warning: '#B45309',
   success: '#166534',

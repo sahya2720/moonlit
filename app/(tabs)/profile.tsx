@@ -1,10 +1,12 @@
-import { Card, PrimaryButton, SectionTitle, StatusPill } from '@/components/ui';
-import { languageNames, type LangCode } from '@/data/i18n';
+import { AreaScopeToggle, BackendStatusBanner, Card, PrimaryButton, SectionTitle } from '@/components/ui';
+import { languageNames, t, type LangCode } from '@/data/i18n';
+import { API_BASE_URL } from '@/services/api';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
 import { router } from 'expo-router';
 import {
   Bot,
+  Check,
   ChevronRight,
   Cloud,
   CloudUpload,
@@ -13,14 +15,22 @@ import {
   MapPin,
   Mic,
   RefreshCw,
-  Stethoscope,
-  Trash2,
+  Users,
   Wifi,
   WifiOff,
 } from 'lucide-react-native';
-import React from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+function workerInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
 
 export default function ProfileScreen() {
   const {
@@ -28,36 +38,89 @@ export default function ProfileScreen() {
     toggleOnline,
     language,
     setLanguage,
+    ashaWorkers,
+    activeAsha,
+    setActiveAshaId,
+    areaScope,
+    endSession,
+    voiceInputEnabled,
+    setVoiceInputEnabled,
+    readAloudEnabled,
+    setReadAloudEnabled,
     pendingSyncCount,
+    pendingBreakdown,
     lastSyncTime,
+    lastSyncSummary,
     isSyncing,
+    isLoadingBackend,
+    backendConnected,
     syncNow,
+    refreshFromBackend,
+    resetLocalCache,
     households,
+    scopedHouseholds,
     visits,
+    scopedVisits,
     referrals,
   } = useAppStore();
+
+  const [showWorkerPicker, setShowWorkerPicker] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const handleResetCache = async () => {
+    setResetting(true);
+    try {
+      await resetLocalCache();
+      setConfirmReset(false);
+    } finally {
+      setResetting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <View style={styles.profileHeader}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>SK</Text>
+            <Text style={styles.avatarText}>{workerInitials(activeAsha.name) || 'AS'}</Text>
           </View>
-          <Text style={styles.name}>Sunitha K</Text>
-          <Text style={styles.role}>ASHA Worker · ID ASH-TS-4471</Text>
+          <Text style={styles.name}>{activeAsha.name}</Text>
+          <Text style={styles.role}>ASHA Worker · ID {activeAsha.id}</Text>
           <View style={styles.locationRow}>
             <MapPin size={13} color="rgba(255,255,255,0.85)" strokeWidth={2} />
-            <Text style={styles.location}>Gajwel Block, Yadadri District, Telangana</Text>
+            <Text style={styles.location}>
+              {activeAsha.villages.join(', ')} · Chandrapuri Block
+            </Text>
+          </View>
+          <View style={styles.switchActionsRow}>
+            <TouchableOpacity
+              style={styles.switchBtn}
+              onPress={() => setShowWorkerPicker(true)}
+              activeOpacity={0.85}
+            >
+              <Users size={14} color="#FFFFFF" strokeWidth={2} />
+              <Text style={styles.switchBtnText}>{t('switchWorker', language)}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.switchBtn}
+              onPress={endSession}
+              activeOpacity={0.85}
+            >
+              <RefreshCw size={14} color="#FFFFFF" strokeWidth={2} />
+              <Text style={styles.switchBtnText}>Change Shift</Text>
+            </TouchableOpacity>
           </View>
           <View style={styles.statsRow}>
             <View style={styles.stat}>
-              <Text style={styles.statNum}>{households.length}</Text>
-              <Text style={styles.statLabel}>Households</Text>
+              <Text style={styles.statNum}>{scopedHouseholds.length}</Text>
+              <Text style={styles.statLabel}>
+                {areaScope === 'my_villages' ? 'My Villages' : 'All Block'} ({households.length})
+              </Text>
             </View>
             <View style={[styles.stat, styles.statDivider]}>
-              <Text style={styles.statNum}>{visits.length}</Text>
-              <Text style={styles.statLabel}>Visits today</Text>
+              <Text style={styles.statNum}>{scopedVisits.length}</Text>
+              <Text style={styles.statLabel}>Scoped Visits ({visits.length})</Text>
             </View>
             <View style={styles.stat}>
               <Text style={styles.statNum}>{referrals.length}</Text>
@@ -66,8 +129,27 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <SectionTitle>Connectivity</SectionTitle>
-        <Card>
+        <View style={styles.sectionWrap}>
+          <SectionTitle>{t('areaScopeTitle', language)}</SectionTitle>
+        </View>
+        <Card style={{ marginHorizontal: spacing.lg }}>
+          <Text style={styles.rowTitle}>
+            {areaScope === 'my_villages'
+              ? `My Villages (${activeAsha.villages.join(', ')})`
+              : 'All Chandrapuri Block'}
+          </Text>
+          <Text style={[styles.rowHint, { marginBottom: spacing.sm }]}>
+            Default shows your assigned villages while keeping all {households.length} block families and{' '}
+            {visits.length} VIS visits one tap away.
+          </Text>
+          <AreaScopeToggle />
+        </Card>
+
+        <View style={styles.sectionWrap}>
+          <SectionTitle>{t('connectivity', language)}</SectionTitle>
+        </View>
+        <BackendStatusBanner />
+        <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowBetween}>
             <View style={styles.rowStart}>
               <View style={[styles.rowIcon, { backgroundColor: isOnline ? '#E7F3EC' : '#FEF3C7' }]}>
@@ -78,8 +160,10 @@ export default function ProfileScreen() {
                 )}
               </View>
               <View>
-                <Text style={styles.rowTitle}>{isOnline ? 'Online (demo)' : 'Offline mode (demo)'}</Text>
-                <Text style={styles.rowHint}>Simulates network availability</Text>
+                <Text style={styles.rowTitle}>
+                  {isOnline ? t('online', language) : t('offline', language)}
+                </Text>
+                <Text style={styles.rowHint}>Simulates connectivity for backend API &amp; sync</Text>
               </View>
             </View>
             <Switch
@@ -94,30 +178,57 @@ export default function ProfileScreen() {
               <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
                 <CloudUpload size={18} color={palette.primary} strokeWidth={2} />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>
                   {pendingSyncCount > 0 ? `${pendingSyncCount} records waiting` : 'All data synced'}
                 </Text>
                 <Text style={styles.rowHint}>
-                  {lastSyncTime ? `Last sync ${lastSyncTime.toLocaleTimeString()}` : 'No sync yet this session'}
+                  {pendingSyncCount > 0
+                    ? `${pendingBreakdown.households} household(s) · ${pendingBreakdown.referrals} referral(s) · ${pendingBreakdown.visits} visit update(s)`
+                    : lastSyncTime
+                      ? `Last sync ${lastSyncTime.toLocaleTimeString()}`
+                      : 'No sync yet this session'}
                 </Text>
               </View>
             </View>
           </View>
-          <PrimaryButton
-            label={isSyncing ? 'Syncing…' : 'Sync Now'}
-            icon={<RefreshCw size={16} color="#FFFFFF" strokeWidth={2} />}
-            small
-            onPress={syncNow}
-            style={{ marginTop: spacing.md }}
-          />
+          {lastSyncSummary ? (
+            <View style={styles.syncSuccessBanner}>
+              <Check size={14} color={palette.primaryDark} strokeWidth={2.5} />
+              <Text style={styles.syncSuccessText}>{lastSyncSummary}</Text>
+            </View>
+          ) : null}
+          <View style={styles.syncBtnRow}>
+            <PrimaryButton
+              label={isSyncing ? 'Syncing…' : t('syncNow', language)}
+              icon={<RefreshCw size={15} color="#FFFFFF" strokeWidth={2} />}
+              small
+              onPress={isOnline && !isSyncing ? syncNow : undefined}
+              style={{ flex: 1 }}
+            />
+            <TouchableOpacity
+              style={[
+                styles.refreshBtn,
+                (!isOnline || isLoadingBackend || isSyncing) && { opacity: 0.5 },
+              ]}
+              disabled={!isOnline || isLoadingBackend || isSyncing}
+              onPress={() => void refreshFromBackend()}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.refreshBtnText}>
+                {isLoadingBackend ? 'Loading…' : 'Reload'}
+              </Text>
+            </TouchableOpacity>
+          </View>
           {!isOnline && (
             <Text style={styles.syncWarning}>Go online (toggle above) to run the sync.</Text>
           )}
         </Card>
 
-        <SectionTitle>Language</SectionTitle>
-        <Card>
+        <View style={styles.sectionWrap}>
+          <SectionTitle>{t('languageTitle', language)}</SectionTitle>
+        </View>
+        <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.languageRow}>
             <Languages size={18} color={palette.primary} strokeWidth={2} />
             <Text style={styles.rowTitle}>App language</Text>
@@ -139,50 +250,63 @@ export default function ProfileScreen() {
             ))}
           </View>
           <Text style={styles.rowHint}>
-            Full translation arrives with the regional language pack; core labels update now.
+            Updates navigation tabs and core dashboard/profile labels across English, Telugu, and Hindi.
           </Text>
         </Card>
 
-        <SectionTitle>Voice Assistant</SectionTitle>
-        <Card>
+        <View style={styles.sectionWrap}>
+          <SectionTitle>{t('voiceAssistant', language)}</SectionTitle>
+        </View>
+        <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowBetween}>
             <View style={styles.rowStart}>
               <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
                 <Mic size={18} color={palette.primary} strokeWidth={2} />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>Voice input for assistant</Text>
-                <Text style={styles.rowHint}>Mock — mic button plays a sample question</Text>
+                <Text style={styles.rowHint}>Enables microphone dictation button in Protocol Assistant (Web Speech)</Text>
               </View>
             </View>
-            <Switch value={true} trackColor={{ true: palette.primary }} thumbColor="#FFFFFF" />
+            <Switch
+              value={voiceInputEnabled}
+              onValueChange={setVoiceInputEnabled}
+              trackColor={{ false: palette.border, true: palette.primary }}
+              thumbColor="#FFFFFF"
+            />
           </View>
           <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
             <View style={styles.rowStart}>
               <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
                 <Bot size={18} color={palette.primary} strokeWidth={2} />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>Read answers aloud</Text>
-                <Text style={styles.rowHint}>Coming with real protocol RAG</Text>
+                <Text style={styles.rowHint}>Uses browser SpeechSynthesis for assistant answers on Web</Text>
               </View>
             </View>
-            <Switch value={false} trackColor={{ false: palette.border }} thumbColor="#FFFFFF" />
+            <Switch
+              value={readAloudEnabled}
+              onValueChange={setReadAloudEnabled}
+              trackColor={{ false: palette.border, true: palette.primary }}
+              thumbColor="#FFFFFF"
+            />
           </View>
         </Card>
 
-        <SectionTitle>Storage & Data</SectionTitle>
-        <Card>
+        <View style={styles.sectionWrap}>
+          <SectionTitle>{t('storageData', language)}</SectionTitle>
+        </View>
+        <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowStart}>
             <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
               <Database size={18} color={palette.primary} strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>On-device storage (SQLite-ready)</Text>
+              <Text style={styles.rowTitle}>On-device AsyncStorage + offline queue</Text>
               <Text style={styles.rowHint}>
-                {households.length} households · {visits.length} visits · {referrals.length}{' '}
-                referrals stored locally. Architecture is prepared for Expo SQLite; this prototype
-                keeps records in app state.
+                {households.length} households · {visits.length} VIS visits · {referrals.length} referrals
+                cached locally for offline persistence.
               </Text>
             </View>
           </View>
@@ -191,12 +315,49 @@ export default function ProfileScreen() {
               <Cloud size={18} color="#0F766E" strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>District server</Text>
+              <Text style={styles.rowTitle}>
+                Local FastAPI backend ({backendConnected ? 'connected' : isOnline ? 'unreachable' : 'offline mode'})
+              </Text>
               <Text style={styles.rowHint}>
-                Encrypted upload when online. No patient data leaves the device in this demo.
+                Endpoint: {API_BASE_URL} · 107-section HC05 corpus, ESC safety rules, and 500-household VIS schedule.
               </Text>
             </View>
           </View>
+
+          <View style={styles.resetDivider} />
+          {!confirmReset ? (
+            <TouchableOpacity
+              style={styles.resetTriggerBtn}
+              onPress={() => setConfirmReset(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.resetTriggerText}>Clear On-Device Cache &amp; Reload</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmText}>
+                Clear cached chat, visit overrides, and offline queue on this device and reload fresh?
+              </Text>
+              <View style={styles.confirmActions}>
+                <TouchableOpacity
+                  style={styles.confirmCancelBtn}
+                  onPress={() => setConfirmReset(false)}
+                  disabled={resetting}
+                >
+                  <Text style={styles.confirmCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.confirmDangerBtn}
+                  onPress={() => void handleResetCache()}
+                  disabled={resetting}
+                >
+                  <Text style={styles.confirmDangerText}>
+                    {resetting ? 'Clearing…' : 'Confirm Reset'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </Card>
 
         <TouchableOpacity
@@ -204,18 +365,59 @@ export default function ProfileScreen() {
           onPress={() => router.push('/(tabs)/referrals')}
           activeOpacity={0.8}
         >
-          <Text style={styles.linkText}>Open Referral Management</Text>
+          <Text style={styles.linkText}>{t('openReferralsLink', language)}</Text>
           <ChevronRight size={18} color={palette.textTertiary} strokeWidth={2} />
         </TouchableOpacity>
 
-        <Text style={styles.version}>Swasthya Saathi v0.1.0 · Hackathon prototype · All data is synthetic</Text>
+        <Text style={styles.version}>Swasthya Saathi · HC05 Offline Companion · Synthetic Chandrapuri data</Text>
         <View style={{ height: spacing.xl }} />
       </ScrollView>
+
+      <Modal visible={showWorkerPicker} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{t('switchWorker', language)}</Text>
+            <Text style={styles.rowHint}>Select active Chandrapuri Block ASHA profile</Text>
+            <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+              {ashaWorkers.map((w) => {
+                const selected = w.id === activeAsha.id;
+                return (
+                  <TouchableOpacity
+                    key={w.id}
+                    style={[styles.workerOption, selected && styles.workerOptionActive]}
+                    onPress={() => {
+                      setActiveAshaId(w.id);
+                      setShowWorkerPicker(false);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.workerName}>
+                        {w.name} ({w.id})
+                      </Text>
+                      <Text style={styles.workerVillages}>Villages: {w.villages.join(', ')}</Text>
+                    </View>
+                    {selected && <Check size={18} color={palette.primary} strokeWidth={2.5} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TouchableOpacity
+              style={styles.modalClose}
+              onPress={() => setShowWorkerPicker(false)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.modalCloseText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  sectionWrap: { paddingHorizontal: spacing.lg },
   container: { paddingBottom: spacing.xl },
   profileHeader: {
     backgroundColor: palette.primary,
@@ -241,6 +443,22 @@ const styles = StyleSheet.create({
   role: { fontSize: 13, fontFamily: 'Inter-Medium', color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   location: { fontSize: 12, fontFamily: 'Inter-Regular', color: 'rgba(255,255,255,0.85)' },
+  switchActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  switchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  switchBtnText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
   statsRow: {
     flexDirection: 'row',
     backgroundColor: 'rgba(255,255,255,0.14)',
@@ -253,7 +471,7 @@ const styles = StyleSheet.create({
   statDivider: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   statNum: { fontSize: 18, fontFamily: 'Inter-Bold', color: '#FFFFFF' },
   statLabel: { fontSize: 11, fontFamily: 'Inter-Medium', color: 'rgba(255,255,255,0.8)', marginTop: 1 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   rowStart: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
   rowIcon: {
     width: 38,
@@ -276,6 +494,101 @@ const styles = StyleSheet.create({
     color: '#B45309',
     marginTop: spacing.sm,
     textAlign: 'center',
+  },
+  syncSuccessBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#E7F3EC',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    borderRadius: 8,
+    marginTop: spacing.sm,
+  },
+  syncSuccessText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.primaryDark,
+  },
+  syncBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.md,
+  },
+  refreshBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.sm,
+    backgroundColor: '#F0F7F3',
+    borderWidth: 1,
+    borderColor: '#C6E3D6',
+  },
+  refreshBtnText: {
+    fontSize: 13,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.primaryDark,
+  },
+  resetDivider: {
+    height: 1,
+    backgroundColor: palette.border,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  resetTriggerBtn: {
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: radius.sm,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  resetTriggerText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: '#B91C1C',
+  },
+  confirmBox: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    gap: spacing.xs,
+  },
+  confirmText: {
+    fontSize: 12,
+    fontFamily: 'Inter-Medium',
+    color: '#991B1B',
+    lineHeight: 17,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
+  },
+  confirmCancelBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  confirmCancelText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: palette.textSecondary,
+  },
+  confirmDangerBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#DC2626',
+  },
+  confirmDangerText: {
+    fontSize: 12,
+    fontFamily: 'Inter-SemiBold',
+    color: '#FFFFFF',
   },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
   languageOptions: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
@@ -312,4 +625,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     lineHeight: 16,
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 40, 32, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalCard: {
+    backgroundColor: palette.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    width: '100%',
+    maxWidth: 440,
+  },
+  modalTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
+  workerOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.sm,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.background,
+  },
+  workerOptionActive: {
+    borderColor: palette.primary,
+    backgroundColor: '#E7F3EC',
+  },
+  workerName: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
+  workerVillages: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textSecondary, marginTop: 2 },
+  modalClose: { alignItems: 'center', paddingTop: spacing.md },
+  modalCloseText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textTertiary },
 });

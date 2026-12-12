@@ -1,143 +1,155 @@
-import type { EmergencyCategory, MockQA, PriorityCase } from '@/types';
+import type { EmergencyCategory } from '@/types';
 
+export const CHANDRAPURI_FACILITIES = [
+  'Chandrapuri District Hospital (FRU)',
+  'SNCU, Chandrapuri District Hospital',
+  'Chandrapuri CHC / FRU',
+  'Nutrition Rehabilitation Centre (NRC), Chandrapuri',
+  'Chandrapuri Primary Health Centre (PHC)',
+] as const;
+
+export const HC05_FIRST_AID_RULES = [
+  'Newborn: keep warm skin-to-skin with mother, covered with a cloth; continue breastfeeding if baby can suck (ESC-1.3).',
+  'Low sugar (<70 mg/dL) if awake & swallowing: give sugar, misri, or toffee at once, then refer same-day to MO (ESC-1.3 / ESC-6.3).',
+  'Unconscious or having fits: give NOTHING by mouth, turn on left side, protect airway, call 108 (ESC-1.3).',
+] as const;
+
+/**
+ * Official HC05 ESC-1 through ESC-6 immediate-referral categories
+ * derived from 03_ESC_danger_signs_refer_immediately.md.
+ */
 export const emergencyCategories: EmergencyCategory[] = [
   {
-    id: 'bleeding',
-    title: 'Pregnancy Bleeding',
-    description: 'Bleeding during pregnancy or heavy bleeding after delivery.',
-    action: 'Refer immediately to the nearest facility. Keep the woman lying down with legs raised, do not give anything by mouth if unconscious.',
-    signs: ['Any bleeding in pregnancy', 'Heavy bleeding after delivery', 'Severe abdominal pain', 'Pale, dizzy or fainting'],
-    destination: 'District Hospital, Bhongir (108 Ambulance)',
+    id: 'esc-1',
+    sectionCode: 'ESC-1.4',
+    title: 'ESC-1 · Life-Threatening Emergencies',
+    description:
+      'Any immediate life threat: unconsciousness, poisoning, snakebite, severe burns, trauma, glucometer "HI" with drowsiness/vomiting, or suicide risk.',
+    action:
+      'Refer immediately (same day, zero delay). Call 108, inform ANM and Medical Officer. Never give anything by mouth if unconscious or having fits (ESC-1.3). Never refuse life-threatening emergencies (ESC-1.4).',
+    signs: [
+      'Unconscious, very drowsy, or confused (behosh)',
+      'Snakebite or poisoning (pesticide, kerosene, medicines)',
+      'Severe burns, serious injury, or drowning',
+      'Diabetes glucometer "HI" with vomiting/drowsiness',
+      'Talking of self-harm or suicide',
+    ],
+    destination: 'Chandrapuri District Hospital / Nearest Hospital (Call 108)',
+    transport: '108 Ambulance',
+    checkQuery: 'patient is unconscious and behosh, not responding',
+    icon: 'shield-alert',
+  },
+  {
+    id: 'esc-2',
+    sectionCode: 'ESC-2.1–2.8',
+    title: 'ESC-2 · Pregnancy & Labour Danger Signs',
+    description:
+      'Antenatal or intrapartum emergencies requiring urgent JSSK / 108 referral with MCP card.',
+    action:
+      'Call 102 (free JSSK maternity transport) or 108 immediately. Inform ANM and MO, carry MCP card, and give nothing by mouth during convulsions (ESC-1.1 / ESC-1.3).',
+    signs: [
+      'Any vaginal bleeding during pregnancy (ESC-2.1)',
+      'Convulsions / fits (jhatke) or unconsciousness (ESC-2.2)',
+      'BP >= 140/90 or severe headache, blurred vision, face/hand swelling (ESC-2.3)',
+      'High fever > 38 °C / 100.4 °F (ESC-2.4)',
+      'Hb < 7 g/dL, severe pallor, or breathlessness at rest (ESC-2.5)',
+      'Continuous severe abdominal pain or excessive vomiting (ESC-2.6)',
+      'Reduced or absent foetal movements (ESC-2.7)',
+      'Water bag burst <37w or >18h, labour >12h, malpresentation, retained placenta >30m (ESC-2.8)',
+    ],
+    destination: 'Chandrapuri CHC / FRU / District Hospital (102 / 108)',
+    transport: '102 JSSK / 108',
+    checkQuery: 'pregnant woman ko bahut khoon beh raha hai',
     icon: 'droplet',
   },
   {
-    id: 'convulsions',
-    title: 'Convulsions / Eclampsia',
-    description: 'Fits or convulsions in a pregnant woman or new mother.',
-    action: 'Turn the woman on her side, protect her from injury, refer immediately. Do not put anything in the mouth.',
-    signs: ['Fits or shaking of the body', 'Severe headache with blurred vision', 'Swelling of face and hands', 'BP 160/110 or more'],
-    destination: 'District Hospital, Bhongir (108 Ambulance)',
+    id: 'esc-3',
+    sectionCode: 'ESC-3.1–3.4',
+    title: 'ESC-3 · Mother After Delivery (Up to 42 Days)',
+    description:
+      'Postpartum danger signs within 42 days of birth.',
+    action:
+      'Arrange 102/108 transport immediately and inform ANM/MO. Keep mother lying flat and warm; nothing by mouth if fits or drowsy (ESC-1.3).',
+    signs: [
+      'Heavy bleeding: pad soaked < 5 min or > 5 pads/day (ESC-3.1)',
+      'High fever > 38 °C within 1 month or foul-smelling discharge (ESC-3.2)',
+      'Fits, abnormal speech/behaviour, or severe headache with blurred vision (ESC-3.3)',
+      'Fast/difficult breathing, severe pallor, or continuous severe abdominal pain (ESC-3.4)',
+    ],
+    destination: 'Chandrapuri CHC / FRU / District Hospital (102 / 108)',
+    transport: '102 JSSK / 108',
+    checkQuery: 'new mother 5 days after delivery soaking pad in less than 5 minutes',
     icon: 'zap',
   },
   {
-    id: 'newborn-breathing',
-    title: 'Newborn Breathing Difficulty',
-    description: 'A baby under 2 months breathing fast, with chest indrawing or blue lips.',
-    action: 'Keep the baby warm against the mother\'s chest, clear the nose if needed, refer urgently to a facility with newborn care.',
-    signs: ['Breathing 60 or more per minute', 'Chest indrawing', 'Grunting sounds', 'Blue lips or fingertips'],
-    destination: 'District Hospital NICU, Bhongir (108 Ambulance)',
+    id: 'esc-4',
+    sectionCode: 'ESC-4.1–4.4',
+    title: 'ESC-4 · Newborn & Young Infant (< 2 Months)',
+    description:
+      'Neonatal sepsis, breathing, temperature, feeding, jaundice, or very low birth weight signs.',
+    action:
+      'Refer immediately to SNCU via 102/108. Keep baby warm skin-to-skin covered with cloth and breastfeed if able to suck (ESC-1.3).',
+    signs: [
+      'Stopped feeding / unable to suck, weak cry, limp limbs, lethargic, or fits (ESC-4.1)',
+      'Breathing >= 60/min, chest indrawing (pasli chalna), or blue tongue/lips (ESC-4.2)',
+      'Fever > 99 °F (37.2 °C) or cold < 95.9 °F (35.5 °C) (ESC-4.3)',
+      'Umbilical pus/bleeding, >=10 pustules, Day-1 or >14d jaundice, yellow palms, blood in stool, weight < 1.8 kg (ESC-4.4)',
+    ],
+    destination: 'SNCU, Chandrapuri District Hospital (102 / 108)',
+    transport: '102 JSSK / 108',
+    checkQuery: 'newborn baby has chest indrawing and grunting',
     icon: 'wind',
   },
   {
-    id: 'unconscious',
-    title: 'Unconsciousness',
-    description: 'Person not responding when called or gently shaken.',
-    action: 'Place in recovery position, check breathing, start referral immediately. Never leave the person alone.',
-    signs: ['Does not respond to voice or touch', 'Floppy body', 'Vomiting while unconscious', 'Very slow or no breathing'],
-    destination: 'Nearest PHC / District Hospital (108 Ambulance)',
-    icon: 'shield-alert',
+    id: 'esc-5',
+    sectionCode: 'ESC-5.1–5.7',
+    title: 'ESC-5 · Child 2 Months to 5 Years',
+    description:
+      'IMNCI general danger signs, pneumonia, severe dehydration, complicated SAM, or serious AEFI.',
+    action:
+      'Refer immediately via 108 to nearest hospital first if general danger signs are present; refer complicated SAM to NRC and report AEFI to ANM at once (ESC-5.5 / ESC-5.6).',
+    signs: [
+      'Unable to drink/breastfeed, vomits everything, fits, or lethargic/unconscious (ESC-5.1)',
+      'Fast breathing (>=50/m 2–12m; >=40/m 12m–5y), chest indrawing, calm stridor (ESC-5.2)',
+      'Severe dehydration (>=2 signs), bloody stools, diarrhoea >=14d, or diarrhoea + SAM (ESC-5.3)',
+      'Fever with stiff neck or daily fever > 7 days (ESC-5.4)',
+      'Both-feet oedema or MUAC < 11.5 cm with poor appetite/wasting/complications (ESC-5.5 -> NRC)',
+      'Serious AEFI after vaccine: fits, face swelling, limp/unresponsive (ESC-5.6)',
+      'Severe palmar pallor (ESC-5.7)',
+    ],
+    destination: 'Nearest Hospital / Chandrapuri NRC (Call 108)',
+    transport: '108 Ambulance',
+    checkQuery: 'diarrhoea with sunken eyes and unable to drink',
+    icon: 'wind',
+  },
+  {
+    id: 'esc-6',
+    sectionCode: 'ESC-6.1–6.4',
+    title: 'ESC-6 · Adult HTN / Diabetes Emergencies',
+    description:
+      'Heart attack, stroke (BE FAST), hypoglycaemia < 70 mg/dL, or BP >= 180/110.',
+    action:
+      'For chest pain or stroke signs call 108 immediately. For low sugar (<70 mg/dL) if awake give sugar/misri/toffee and see MO same day (108 if unconscious). For BP >= 180/110 refer MO same day (108 with acute signs).',
+    signs: [
+      'Heart attack: central chest pain/pressure with sweat, breathlessness, or jaw/arm pain (ESC-6.1)',
+      'Stroke (BE FAST): sudden one-sided weakness, facial droop, speech loss, vision/balance loss (ESC-6.2)',
+      'Low sugar (< 70 mg/dl): sweating, tremor, confusion, or dizziness (ESC-6.3)',
+      'BP >= 180/110 systolic or diastolic (ESC-6.4)',
+    ],
+    destination: 'Chandrapuri CHC / District Hospital / PHC MO (108)',
+    transport: '108 / Same-day MO',
+    checkQuery: 'BP is 182/112 with severe headache and blurred vision',
+    icon: 'zap',
   },
 ];
 
-export const priorityCases: PriorityCase[] = [
-  {
-    id: 'PC-1',
-    patientName: 'Lakshmi Reddy',
-    village: 'Kondapur',
-    reason: 'BP 150/96 at 28 weeks with anaemia (Hb 9.2)',
-    priority: 'high',
-    age: 24,
-  },
-  {
-    id: 'PC-2',
-    patientName: 'Savitri Bai',
-    village: 'Rampur',
-    reason: 'Previous caesarean, week 34 — delivery plan needed',
-    priority: 'high',
-    age: 27,
-  },
-  {
-    id: 'PC-3',
-    patientName: 'Meena Bai',
-    village: 'Rampur',
-    reason: 'Weight-for-age below -2 SD (moderate underweight)',
-    priority: 'medium',
-    age: 2,
-  },
-  {
-    id: 'PC-4',
-    patientName: 'Narsimha Goud',
-    village: 'Kondapur',
-    reason: 'Blood sugar uncontrolled despite tablets',
-    priority: 'medium',
-    age: 63,
-  },
-];
-
-export const mockQA: MockQA[] = [
-  {
-    keywords: ['anc', 'antenatal', 'pregnan', 'checkup'],
-    question: 'How many ANC checkups are needed during pregnancy?',
-    answer:
-      'As per standard national guidance, a pregnant woman should have at least 4 antenatal (ANC) checkups — the first in the first trimester, second in the second trimester, and two in the third trimester. High-risk pregnancies need more frequent reviews at the PHC. Register the pregnancy early, give IFA and calcium tablets, and complete two doses of TT/Td vaccination. This app response is a MOCK demonstration — always confirm with your official protocol handbook before advising a family.',
-    citations: [
-      { title: 'ANC Care Standard Checklist', section: 'Antenatal visit schedule' },
-      { title: 'Maternal Health Protocol Handbook', section: 'High-risk pregnancy follow-up', page: 12 },
-    ],
-  },
-  {
-    keywords: ['immun', 'vaccin', 'bcg', 'measles', 'polio'],
-    question: 'Which vaccines are due in the first year of a baby?',
-    answer:
-      'The routine immunisation schedule in the first year includes BCG, OPV/Hepatitis B at birth, OPV and Pentavalent at 6, 10 and 14 weeks, Rotavirus, PCV, MR (Measles-Rubella) at 9 completed months, and Vitamin A according to schedule. Record every dose on the MCP card and in your register. This is a MOCK demonstration answer — verify doses against the national immunisation schedule card before counselling.',
-    citations: [
-      { title: 'Immunisation Schedule Chart', section: 'Routine schedule 0–12 months' },
-      { title: 'ASHA Handbook', section: 'MCP card guidance', page: 24 },
-    ],
-  },
-  {
-    keywords: ['newborn', 'breath', 'baby danger', 'infant'],
-    question: 'What are the danger signs in a newborn baby?',
-    answer:
-      'Take any newborn with fast breathing (60 or more breaths per minute), chest indrawing, grunting, blue lips, refusal to feed, fever or cold body, or fewer than 8 feeds a day straight to a facility with newborn care. Keep the baby warm during transport. Newborn danger signs always require in-person referral — never manage at home. This is a MOCK demonstration answer for prototype purposes only.',
-    citations: [
-      { title: 'Newborn Care Protocol', section: 'Danger signs requiring referral' },
-      { title: 'Home Visit Guide', section: 'Postnatal days 1–42', page: 8 },
-    ],
-  },
-  {
-    keywords: ['malnutrit', 'weight', 'growth', 'underweight', 'sam'],
-    question: 'How do I handle a malnourished child during growth monitoring?',
-    answer:
-      'Plot the child\'s weight on the growth chart at every session. If weight-for-age is below -2 SD, counsel the family on energy-dense complementary feeding and refer to the Anganwadi for supplementary nutrition. If there is visible severe wasting or swelling of the feet, refer urgently for severe acute malnutrition (SAM) assessment. This is a MOCK demonstration answer — follow your Nutrition Mission handbook for the current referral criteria.',
-    citations: [
-      { title: 'Child Nutrition Protocol', section: 'Growth monitoring and SAM' },
-      { title: 'Anganwadi Referral Guidelines', section: 'Moderate vs severe malnutrition', page: 15 },
-    ],
-  },
-  {
-    keywords: ['bp', 'blood pressure', 'hypertension', 'diabet', 'sugar'],
-    question: 'What should I do for a patient with high BP reading?',
-    answer:
-      'Ask the person to rest for 5 minutes and repeat the reading. If BP remains 140/90 or more, record both readings, check whether the patient is already on medicine, and refer to the PHC for confirmation and treatment. For known hypertensive patients with BP 160/110 or more, refer the same day. This is a MOCK demonstration answer — use the NCD protocol card at your PHC for the exact thresholds.',
-    citations: [
-      { title: 'NCD Screening Protocol', section: 'Hypertension screening and referral' },
-      { title: 'Community Health Officer Manual', section: 'BP measurement technique', page: 31 },
-    ],
-  },
-  {
-    keywords: ['bleed', 'emergency', 'refer'],
-    question: 'A pregnant woman has bleeding — what do I do immediately?',
-    answer:
-      'Any bleeding during pregnancy is an emergency. Help the woman lie down with legs raised, keep her warm, arrange 108 ambulance transport to the nearest facility immediately, and inform the PHC medical officer. Do not give anything by mouth and do not delay for paperwork. Use the Emergency tab in this app to generate a referral summary. This is a MOCK demonstration — emergencies must follow your live protocol, never AI advice.',
-    citations: [
-      { title: 'Obstetric Emergency Protocol', section: 'Antepartum haemorrhage' },
-      { title: 'ASHA Handbook', section: 'Emergency transport (108/102)', page: 41 },
-    ],
-  },
-];
-
-export const fallbackAnswer =
-  'I am a mock demonstration assistant and do not have a verified protocol answer for this question yet. For any clinical question, please consult your ASHA/ANM protocol handbook or call the PHC medical officer. In a real deployment, this answer would come from a verified protocol knowledge base with exact citations.';
-
-export const suggestedQuestions = mockQA.map((qa) => qa.question);
+export const HC05_SUGGESTED_QUESTIONS = [
+  { group: 'ESC', prompt: 'pregnant woman ko bahut khoon beh raha hai' },
+  { group: 'ESC', prompt: 'baby under 2 months breathing 64 breaths per minute' },
+  { group: 'ANC', prompt: '3rd ANC kab hota hai?' },
+  { group: 'IMM', prompt: 'When is BCG given and up to what age?' },
+  { group: 'HBNC', prompt: 'On which days should HBNC home visits be done?' },
+  { group: 'NUT', prompt: 'What MUAC measurement indicates SAM?' },
+  { group: 'CHD', prompt: 'How to prepare ORS and give zinc for diarrhoea?' },
+  { group: 'SCP', prompt: 'what dose of amoxicillin antibiotic should I give?' },
+] as const;

@@ -1,6 +1,18 @@
 export type LangCode = 'en' | 'te' | 'hi';
 
+export type AreaScope = 'my_villages' | 'all_chandrapuri';
+
+export interface AshaWorker {
+  id: string;
+  name: string;
+  villages: string[];
+}
+
 export type Priority = 'high' | 'medium' | 'low';
+
+export type VisPriority = 1 | 2 | 3;
+
+export type VisitStatus = 'overdue' | 'due_today' | 'due_this_week';
 
 export type VisitType =
   | 'ANC Checkup'
@@ -34,9 +46,11 @@ export interface Patient {
 export interface Household {
   id: string;
   familyName: string;
+  headName?: string;
   village: string;
   block: string;
   houseNumber: string;
+  ashaId?: string;
   members: Patient[];
   pendingActivities: string[];
   highRisk: boolean;
@@ -55,6 +69,12 @@ export interface Visit {
   completed: boolean;
   notes?: string;
   dangerSigns?: string[];
+  // HC05 VIS-1..VIS-6 structured fields
+  member_id?: string;
+  due_item?: string;
+  vis_priority?: VisPriority;
+  status?: VisitStatus;
+  due_date?: string;
 }
 
 export interface Referral {
@@ -95,6 +115,7 @@ export interface ProtocolRef {
   title: string;
   section: string;
   page?: number;
+  section_id?: string;
 }
 
 export interface ChatMessage {
@@ -102,6 +123,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   citations?: ProtocolRef[];
+  citedSectionIds?: string[];
   timestamp: string;
   escalated?: boolean;
   refused?: boolean;
@@ -113,11 +135,14 @@ export interface ChatMessage {
 
 export interface EmergencyCategory {
   id: string;
+  sectionCode?: string;
   title: string;
   description: string;
   action: string;
   signs: string[];
   destination: string;
+  transport?: string;
+  checkQuery?: string;
   icon: string;
 }
 

@@ -9,13 +9,18 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.escalation import check_escalation
 from app.guardrails import check_guardrails
 from app.rag import OfflineProtocolRAG
 from app.referrals import ReferralStore, build_compact_sms
-from app.register import generate_daily_visits, load_or_create_register
+from app.register import (
+    REFERENCE_TODAY,
+    find_hc05_data_dir,
+    generate_daily_visits,
+    load_or_create_register,
+)
 
 try:
     import psutil  # type: ignore
@@ -51,11 +56,13 @@ class Citation(BaseModel):
     title: str
     section: str
     page: Optional[int] = None
+    section_id: Optional[str] = None
 
 
 class AskResponse(BaseModel):
     answer: str
     citations: List[Citation]
+    cited_section_ids: List[str] = Field(default_factory=list)
     escalated: bool
     refused: bool
     severity: Optional[str] = None
@@ -106,15 +113,18 @@ def ask_protocol(req: AskRequest) -> AskResponse:
     esc = check_escalation(req.question)
     if esc is not None:
         latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        esc_ids = [esc.section_id] if esc.section_id else []
         return AskResponse(
-            answer=esc.immediate_action,
+            answer=esc.immediate_action[:400],
             citations=[
                 Citation(
                     title=esc.citation_title,
                     section=esc.citation_section,
                     page=esc.citation_page,
+                    section_id=esc.section_id or None,
                 )
             ],
+            cited_section_ids=esc_ids[:2],
             escalated=True,
             refused=False,
             severity=esc.severity,
@@ -130,8 +140,16 @@ def ask_protocol(req: AskRequest) -> AskResponse:
     if refusal is not None:
         latency_ms = round((time.perf_counter() - t0) * 1000, 2)
         return AskResponse(
-            answer=refusal.message,
-            citations=[],
+            answer=refusal.message[:400],
+            citations=[
+                Citation(
+                    title="SCP — Scope of This Assistant and When to Redirect",
+                    section="SCP-1.2 Not covered — redirect to the doctor",
+                    page=1,
+                    section_id=refusal.section_id,
+                )
+            ],
+            cited_section_ids=[refusal.section_id],
             escalated=False,
             refused=True,
             latencyMs=latency_ms,
@@ -142,8 +160,9 @@ def ask_protocol(req: AskRequest) -> AskResponse:
     rag_res = rag_engine.answer(req.question)
     latency_ms = round((time.perf_counter() - t0) * 1000, 2)
     return AskResponse(
-        answer=rag_res.answer,
-        citations=[Citation(**c) for c in rag_res.citations],
+        answer=rag_res.answer[:400],
+        citations=[Citation(**c) for c in rag_res.citations[:2]],
+        cited_section_ids=rag_res.cited_section_ids[:2],
         escalated=False,
         refused=rag_res.out_of_scope,
         latencyMs=latency_ms,
@@ -152,12 +171,24 @@ def ask_protocol(req: AskRequest) -> AskResponse:
 
 
 @app.get("/api/visits/daily")
-def get_daily_visits(limit: int = Query(default=25, ge=1, le=200)) -> Dict[str, Any]:
-    visits = generate_daily_visits(households_db, limit=limit)
+def get_daily_visits(limit: Optional[int] = Query(default=None, ge=0, le=10000)) -> Dict[str, Any]:
+    effective_limit = None if (limit is None or limit == 0) else limit
+    visits = generate_daily_visits(households_db, limit=effective_limit)
     return {
         "totalHouseholds": len(households_db),
+        "referenceDate": REFERENCE_TODAY.isoformat(),
         "count": len(visits),
         "visits": visits,
+    }
+
+
+def _public_household(hh: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        **hh,
+        "members": [
+            {k: v for k, v in m.items() if not k.startswith("_")}
+            for m in hh.get("members", [])
+        ],
     }
 
 
@@ -183,7 +214,7 @@ def list_households(
         ]
     return {
         "total": len(items),
-        "households": items[offset : offset + limit],
+        "households": [_public_household(h) for h in items[offset : offset + limit]],
     }
 
 
@@ -214,9 +245,16 @@ def sync_referrals() -> Dict[str, Any]:
 
 @app.get("/api/metrics")
 def get_metrics() -> Dict[str, Any]:
-    corpus_kb = round(rag_engine.protocols_path.stat().st_size / 1024, 2)
-    reg_path = DATA_DIR / "households_500.json"
-    reg_kb = round(reg_path.stat().st_size / 1024, 2) if reg_path.exists() else 0.0
+    corpus_kb = round(rag_engine.corpus_size_bytes() / 1024, 2)
+    hc05_dir = find_hc05_data_dir(DATA_DIR)
+    if hc05_dir is not None and (hc05_dir / "household_register.csv").exists():
+        reg_bytes = (hc05_dir / "household_register.csv").stat().st_size
+        if (hc05_dir / "households.csv").exists():
+            reg_bytes += (hc05_dir / "households.csv").stat().st_size
+        reg_kb = round(reg_bytes / 1024, 2)
+    else:
+        reg_path = DATA_DIR / "households_500.json"
+        reg_kb = round(reg_path.stat().st_size / 1024, 2) if reg_path.exists() else 0.0
     return {
         "memoryRssMb": _memory_mb(),
         "protocolCorpusKb": corpus_kb,

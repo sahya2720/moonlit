@@ -1,20 +1,30 @@
-import { palette } from '@/theme';
-import { Link, Stack } from 'expo-router';
+import { PrimaryButton } from '@/components/ui';
+import { palette, spacing } from '@/theme';
+import { router, Stack } from 'expo-router';
 import { Home } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function NotFoundScreen() {
   return (
-    <>
-      <Stack.Screen options={{ title: 'Not found' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top', 'bottom']}>
+      <Stack.Screen options={{ title: 'Route not found' }} />
       <View style={styles.container}>
-        <Home size={40} color={palette.primary} strokeWidth={1.8} />
-        <Text style={styles.text}>This screen doesn't exist.</Text>
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen</Text>
-        </Link>
+        <View style={styles.iconBox}>
+          <Home size={34} color={palette.primary} strokeWidth={2} />
+        </View>
+        <Text style={styles.title}>Page not found</Text>
+        <Text style={styles.subtitle}>
+          This route does not exist in Swasthya Saathi. Return to the main Chandrapuri ASHA workspace.
+        </Text>
+        <PrimaryButton
+          label="Return to Home"
+          small
+          onPress={() => router.replace('/(tabs)')}
+          style={{ marginTop: spacing.sm }}
+        />
       </View>
-    </>
+    </SafeAreaView>
   );
 }
 
@@ -23,11 +33,26 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
+    padding: spacing.xl,
     backgroundColor: palette.background,
-    gap: 8,
+    gap: spacing.xs,
   },
-  text: { fontSize: 18, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  link: { marginTop: 8, paddingVertical: 12, paddingHorizontal: 20 },
-  linkText: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  iconBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: '#E7F3EC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
+  title: { fontSize: 19, fontFamily: 'Inter-Bold', color: palette.textPrimary },
+  subtitle: {
+    fontSize: 13,
+    fontFamily: 'Inter-Regular',
+    color: palette.textSecondary,
+    textAlign: 'center',
+    maxWidth: 360,
+    lineHeight: 19,
+  },
 });
