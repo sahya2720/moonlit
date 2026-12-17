@@ -1,54 +1,36 @@
-import { BackButtonRow, Card, EmptyState, PriorityBadge, ScreenHeader, SectionTitle } from '@/components/ui';
-import { palette, radius, spacing } from '@/theme';
+import { ListGroup, ListRow, SegmentedControl } from '@/components/CalmPrimitives';
+import { MemberTimeline } from '@/components/MemberTimeline';
+import { BackButtonRow, EmptyState } from '@/components/ui';
 import { useAppStore } from '@/store/appStore';
+import { palette, radius, spacing } from '@/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   AlertCircle,
   Bot,
   Calendar,
   Check,
-  Droplet,
-  HeartPulse,
-  Phone,
   Plus,
   Siren,
-  Stethoscope,
-  Syringe,
   User,
-  Users,
 } from 'lucide-react-native';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-interface MemberRowProps {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-}
-
-function MemberRecordRow({ label, value, icon }: MemberRowProps) {
-  return (
-    <View style={styles.recordRow}>
-      <View style={styles.recordIcon}>{icon}</View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.recordLabel}>{label}</Text>
-        <Text style={styles.recordValue}>{value}</Text>
-      </View>
-    </View>
-  );
-}
+type DetailTab = 'members' | 'visits' | 'ai';
 
 export default function HouseholdDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { households, visits, toggleVisitCompleted } = useAppStore();
+  const [activeTab, setActiveTab] = useState<DetailTab>('members');
+
   const household = households.find((h) => h.id === id);
 
   if (!household) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
-        <ScreenHeader title="Household" icon={<Users size={22} color="#FFFFFF" strokeWidth={2} />} />
-        <BackButtonRow label="All households" fallback="/(tabs)/households" />
-        <EmptyState title="Not found" message="This household is not in the loaded register." />
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <BackButtonRow label="Families" fallback="/(tabs)/households" />
+        <EmptyState title="Family not found" message="This household is not in the loaded register." />
       </SafeAreaView>
     );
   }
@@ -58,447 +40,353 @@ export default function HouseholdDetailScreen() {
     m.riskReason ? [`${m.name}: ${m.riskReason}`] : []
   );
 
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <ScreenHeader
-          title={`${household.headName || household.familyName} Family`}
-          subtitle={`${household.houseNumber} · ${household.village}, ${household.block} · ${household.id}${
-            household.ashaId ? ` · ${household.ashaId}` : ''
-          }`}
-          icon={<Users size={22} color="#FFFFFF" strokeWidth={2} />}
-        />
-        <BackButtonRow label="All households" fallback="/(tabs)/households" />
+  const launchAgent = (memberName?: string, prefill?: string) => {
+    router.push({
+      pathname: '/(tabs)/assistant',
+      params: {
+        householdId: household.id,
+        memberName: memberName || household.members[0]?.name || household.headName || household.familyName,
+        ...(prefill ? { prefill } : {}),
+      },
+    });
+  };
 
-        <View style={styles.quickBar}>
-          <TouchableOpacity
-            style={styles.quickActionBtn}
-            activeOpacity={0.85}
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/visits',
-                params: { openAdd: '1', householdId: household.id },
-              })
-            }
-          >
-            <Plus size={14} color="#FFFFFF" strokeWidth={2.3} />
-            <Text style={styles.quickActionText}>Schedule Visit</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.quickActionBtn, styles.quickActionSecondary]}
-            activeOpacity={0.85}
-            onPress={() => router.push('/(tabs)/assistant')}
-          >
-            <Bot size={14} color={palette.primaryDark} strokeWidth={2} />
-            <Text style={styles.quickActionSecondaryText}>Protocol Help</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.quickActionBtn, styles.quickActionDanger]}
-            activeOpacity={0.85}
-            onPress={() => router.push('/(tabs)/emergency')}
-          >
-            <Siren size={14} color="#DC2626" strokeWidth={2} />
-            <Text style={styles.quickActionDangerText}>Emergency</Text>
-          </TouchableOpacity>
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <BackButtonRow label="Families" fallback="/(tabs)/households" />
+
+        <View style={styles.headerBlock}>
+          <Text style={styles.displayTitle}>{household.headName || household.familyName} Family</Text>
+          <Text style={styles.subtitle}>
+            {household.houseNumber} · {household.village}, {household.block} · {household.id}
+          </Text>
         </View>
 
         {household.highRisk && (
           <View style={styles.riskBanner}>
-            <AlertCircle size={18} color="#DC2626" strokeWidth={2} />
+            <AlertCircle size={18} color={palette.error} strokeWidth={2.2} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.riskBannerTitle}>High-risk household (VIS P1 priority)</Text>
-              <Text style={styles.riskBannerText}>
+              <Text style={styles.riskTitle}>High-Risk Priority Family (VIS P1)</Text>
+              <Text style={styles.riskText}>
                 {memberRisks.length > 0
                   ? memberRisks.join(' · ')
-                  : 'This family has members flagged for priority follow-up.'}
+                  : 'Members in this household require priority clinical follow-up.'}
               </Text>
             </View>
           </View>
         )}
 
-        {household.pendingActivities.length > 0 && (
-          <View style={styles.pendingBanner}>
-            <Calendar size={18} color="#B45309" strokeWidth={2} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.pendingBannerTitle}>
-                Pending VIS items ({household.pendingActivities.length})
-              </Text>
-              {household.pendingActivities.map((p, idx) => (
-                <Text key={`${p}-${idx}`} style={styles.pendingBannerText}>
-                  • {p}
-                </Text>
-              ))}
-            </View>
-          </View>
-        )}
-
-        <View style={styles.sectionWrap}>
-          <SectionTitle>Family Members ({household.members.length})</SectionTitle>
+        {/* 3-Tab Progressive Disclosure */}
+        <View style={{ marginBottom: spacing.md }}>
+          <SegmentedControl<DetailTab>
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: 'members', label: 'Members', count: household.members.length },
+              { value: 'visits', label: 'Visits', count: relatedVisits.length },
+              { value: 'ai', label: 'Ask AI' },
+            ]}
+          />
         </View>
-        {household.members.map((m) => {
-          const memberVisits = relatedVisits.filter(
-            (v) => v.member_id === m.id || (!v.member_id && v.patientName === m.name)
-          );
-          const isNewborn = m.childAgeMonths !== undefined && m.childAgeMonths <= 1;
-          return (
-            <Card key={m.id} style={{ marginHorizontal: spacing.lg, marginBottom: spacing.sm }}>
-              <View style={styles.memberHeader}>
-                <View style={styles.memberAvatar}>
-                  <User size={20} color="#FFFFFF" strokeWidth={2} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.memberTitleRow}>
-                    <Text style={styles.memberName}>{m.name}</Text>
-                    {m.highRisk && <PriorityBadge priority="high" />}
-                  </View>
-                  <Text style={styles.memberMeta}>
-                    {m.age === 0 && m.childAgeMonths !== undefined ? `${m.childAgeMonths}m` : `${m.age}y`} ·{' '}
-                    {m.gender}
-                    {m.relation ? ` · ${m.relation}` : ''} · {m.id}
-                  </Text>
-                  <View style={styles.tagRow}>
-                    {m.isPregnant ? (
-                      <View style={[styles.roleTag, { backgroundColor: '#FCE7F3' }]}>
-                        <Text style={[styles.roleTagText, { color: '#9D174D' }]}>
-                          Pregnant{m.pregnancyWeek ? ` · Wk ${m.pregnancyWeek}` : ''}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {m.childAgeMonths !== undefined ? (
-                      <View style={[styles.roleTag, { backgroundColor: '#CCFBF1' }]}>
-                        <Text style={[styles.roleTagText, { color: '#0F766E' }]}>
-                          {isNewborn ? 'Newborn (HBNC)' : `Child ${m.childAgeMonths}m`}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {(m.chronicDiseases?.length ?? 0) > 0 ? (
-                      <View style={[styles.roleTag, { backgroundColor: '#FEF3C7' }]}>
-                        <Text style={[styles.roleTagText, { color: '#92400E' }]}>
-                          {m.chronicDiseases!.join(' / ')}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {m.lastVisit ? (
-                      <View style={styles.roleTag}>
-                        <Text style={styles.roleTagText}>Last {m.lastVisit}</Text>
+
+        {activeTab === 'members' && (
+          <View style={{ gap: 12 }}>
+            {household.members.map((m) => {
+              const tags = [
+                m.isPregnant ? `Pregnant (Wk ${m.pregnancyWeek ?? '?'})` : null,
+                m.childAgeMonths !== undefined ? `Child (${m.childAgeMonths}m)` : null,
+                ...(m.chronicDiseases || []),
+              ].filter(Boolean) as string[];
+
+              return (
+                <View key={m.id} style={styles.memberCard}>
+                  <View style={styles.memberTop}>
+                    <View style={styles.memberAvatar}>
+                      <User size={16} color={palette.primaryDark} strokeWidth={2.2} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.memberName}>{m.name}</Text>
+                      <Text style={styles.memberMeta}>
+                        {m.age}y · {m.gender} · {m.relation}
+                      </Text>
+                    </View>
+                    {m.highRisk ? (
+                      <View style={styles.riskPill}>
+                        <Text style={styles.riskPillText}>High-Risk</Text>
                       </View>
                     ) : null}
                   </View>
-                  {m.phone && (
-                    <View style={styles.phoneRow}>
-                      <Phone size={12} color={palette.primary} strokeWidth={2} />
-                      <Text style={styles.phoneText}>{m.phone}</Text>
+
+                  {tags.length > 0 && (
+                    <View style={styles.tagRow}>
+                      {tags.map((tag) => (
+                        <View key={tag} style={styles.tagChip}>
+                          <Text style={styles.tagChipText}>{tag}</Text>
+                        </View>
+                      ))}
                     </View>
                   )}
-                </View>
-              </View>
 
-              {m.isPregnant && (
-                <View style={styles.recordGroup}>
-                  <Text style={styles.recordGroupTitle}>MATERNAL RECORD</Text>
-                  <MemberRecordRow
-                    label="Antenatal status"
-                    value={
-                      m.pregnancyWeek
-                        ? `Gestation: Week ${m.pregnancyWeek}`
-                        : 'Pregnant · antenatal follow-up active'
-                    }
-                    icon={<Droplet size={16} color={palette.primary} strokeWidth={2} />}
-                  />
-                  {m.riskReason && (
-                    <MemberRecordRow
-                      label="High-risk criteria"
-                      value={m.riskReason}
-                      icon={<AlertCircle size={16} color="#DC2626" strokeWidth={2} />}
-                    />
-                  )}
-                </View>
-              )}
+                  {m.riskReason ? (
+                    <Text style={styles.memberAlert}>Alert: {m.riskReason}</Text>
+                  ) : null}
 
-              {m.childAgeMonths !== undefined && (
-                <View style={styles.recordGroup}>
-                  <Text style={styles.recordGroupTitle}>CHILD &amp; NEWBORN RECORD</Text>
-                  <MemberRecordRow
-                    label="Age cohort"
-                    value={
-                      isNewborn
-                        ? `${m.childAgeMonths} month(s) · HBNC & birth vaccine window`
-                        : `${m.childAgeMonths} months`
-                    }
-                    icon={<Syringe size={16} color="#0F766E" strokeWidth={2} />}
-                  />
-                  {m.riskReason && (
-                    <MemberRecordRow
-                      label="Risk / growth alert"
-                      value={m.riskReason}
-                      icon={<AlertCircle size={16} color="#B45309" strokeWidth={2} />}
-                    />
-                  )}
-                </View>
-              )}
+                  <MemberTimeline member={m} />
 
-              {(m.chronicDiseases?.length ?? 0) > 0 && (
-                <View style={styles.recordGroup}>
-                  <Text style={styles.recordGroupTitle}>NCD FOLLOW-UP</Text>
-                  <MemberRecordRow
-                    label="Diagnosed conditions"
-                    value={m.chronicDiseases!.join(', ')}
-                    icon={<HeartPulse size={16} color="#DC2626" strokeWidth={2} />}
-                  />
-                  {m.riskReason && !m.isPregnant && m.childAgeMonths === undefined && (
-                    <MemberRecordRow
-                      label="Alert"
-                      value={m.riskReason}
-                      icon={<AlertCircle size={16} color="#DC2626" strokeWidth={2} />}
-                    />
-                  )}
-                </View>
-              )}
-
-              {memberVisits.length > 0 && (
-                <View style={styles.memberVisitsWrap}>
-                  <Text style={styles.memberVisitsTitle}>DUE ITEMS FOR {m.name.split(' ')[0].toUpperCase()}</Text>
-                  {memberVisits.map((v) => (
-                    <View key={v.id} style={styles.memberVisitRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            styles.memberVisitText,
-                            v.completed && { textDecorationLine: 'line-through', color: palette.textTertiary },
-                          ]}
-                        >
-                          {v.due_item ?? v.type} · {v.status?.replace('_', ' ') ?? 'due'}
-                          {v.due_date ? ` (${v.due_date})` : ''}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={[styles.inlineCheckBtn, v.completed && styles.inlineCheckUndo]}
-                        onPress={() => toggleVisitCompleted(v.id)}
-                        activeOpacity={0.8}
-                      >
-                        <Check size={12} color={v.completed ? '#B45309' : '#FFFFFF'} strokeWidth={2.5} />
-                        <Text style={[styles.inlineCheckText, v.completed && { color: '#B45309' }]}>
-                          {v.completed ? 'Undo' : 'Done'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              )}
-            </Card>
-          );
-        })}
-
-        <View style={styles.sectionWrap}>
-          <SectionTitle>Household Visits Schedule ({relatedVisits.length})</SectionTitle>
-        </View>
-        {relatedVisits.length === 0 ? (
-          <Card style={{ marginHorizontal: spacing.lg }}>
-            <Text style={styles.noVisits}>No VIS or scheduled visits currently due for this household.</Text>
-          </Card>
-        ) : (
-          relatedVisits.map((v) => (
-            <Card key={v.id} style={{ marginHorizontal: spacing.lg, marginBottom: spacing.sm }}>
-              <View style={styles.historyRow}>
-                <TouchableOpacity
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
-                  activeOpacity={0.85}
-                  onPress={() => router.push('/(tabs)/visits')}
-                >
-                  <Stethoscope size={18} color={palette.primary} strokeWidth={2} />
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        styles.historyTitle,
-                        v.completed && { textDecorationLine: 'line-through', color: palette.textTertiary },
-                      ]}
-                    >
-                      {v.due_item ? `${v.due_item} · ${v.type}` : v.type} · {v.patientName}
-                    </Text>
-                    <Text style={styles.historyMeta}>
-                      {v.completed ? 'Completed' : v.status ? v.status.replace('_', ' ') : 'Scheduled'}
-                      {v.due_date ? ` · Due ${v.due_date}` : ''} · {v.time}
-                    </Text>
-                    {v.notes ? <Text style={styles.historyMeta}>{v.notes}</Text> : null}
-                  </View>
-                </TouchableOpacity>
-                <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                  <PriorityBadge priority={v.priority} />
                   <TouchableOpacity
-                    style={[styles.inlineCheckBtn, v.completed && styles.inlineCheckUndo]}
-                    onPress={() => toggleVisitCompleted(v.id)}
+                    style={styles.memberAiBtn}
+                    onPress={() => launchAgent(m.name)}
                     activeOpacity={0.8}
                   >
-                    <Check size={12} color={v.completed ? '#B45309' : '#FFFFFF'} strokeWidth={2.5} />
-                    <Text style={[styles.inlineCheckText, v.completed && { color: '#B45309' }]}>
-                      {v.completed ? 'Undo' : 'Done'}
-                    </Text>
+                    <Bot size={14} color={palette.primary} strokeWidth={2.2} />
+                    <Text style={styles.memberAiBtnText}>Ask AI Agent about {m.name.split(' ')[0]}</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
-            </Card>
-          ))
+              );
+            })}
+          </View>
         )}
 
-        <View style={{ height: spacing.xl }} />
+        {activeTab === 'visits' && (
+          <View style={{ gap: 12 }}>
+            <TouchableOpacity
+              style={styles.primaryCta}
+              onPress={() =>
+                router.push({
+                  pathname: '/(tabs)/visits',
+                  params: { openAdd: '1', householdId: household.id },
+                })
+              }
+              activeOpacity={0.85}
+            >
+              <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+              <Text style={styles.primaryCtaText}>Schedule New Visit</Text>
+            </TouchableOpacity>
+
+            {relatedVisits.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Calendar size={22} color={palette.textTertiary} />
+                <Text style={styles.emptyTitle}>No visits scheduled</Text>
+                <Text style={styles.emptyText}>Schedule a visit above to track vitals and follow-ups.</Text>
+              </View>
+            ) : (
+              <ListGroup>
+                {relatedVisits.map((v, idx) => (
+                  <ListRow
+                    key={v.id}
+                    title={`${v.patientName} · ${v.due_item || v.type}`}
+                    subtitle={`${v.due_date ? `Due ${v.due_date} · ` : ''}${v.notes || v.time}`}
+                    leading={
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          v.completed && { backgroundColor: palette.successSoft, borderColor: palette.success },
+                        ]}
+                      >
+                        {v.completed ? <Check size={13} color={palette.success} strokeWidth={2.5} /> : null}
+                      </View>
+                    }
+                    badge={v.completed ? 'Done' : v.priority === 'high' ? 'Urgent' : 'Due'}
+                    badgeTone={v.completed ? 'success' : v.priority === 'high' ? 'danger' : 'brand'}
+                    showChevron={false}
+                    isLast={idx === relatedVisits.length - 1}
+                    onPress={() => toggleVisitCompleted(v.id)}
+                  />
+                ))}
+              </ListGroup>
+            )}
+          </View>
+        )}
+
+        {activeTab === 'ai' && (
+          <View style={{ gap: 12 }}>
+            <View style={styles.aiCard}>
+              <Text style={styles.aiCardTitle}>Household-Aware Clinical Triage Agent</Text>
+              <Text style={styles.aiCardText}>
+                Launch the AI Agent with {household.headName || household.familyName}&apos;s cohort
+                profile pre-attached for grounded NHM/WHO protocol checks and action proposals.
+              </Text>
+              <TouchableOpacity
+                style={styles.primaryCta}
+                onPress={() => launchAgent()}
+                activeOpacity={0.85}
+              >
+                <Bot size={18} color="#FFFFFF" strokeWidth={2.2} />
+                <Text style={styles.primaryCtaText}>Open Agentic AI for This Family</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ListGroup>
+              {[
+                'Check danger signs and referral criteria for this family',
+                'What follow-up visits or vaccines are due next?',
+                'What counselling and nutrition advice applies to this household?',
+              ].map((prompt, idx, arr) => (
+                <ListRow
+                  key={prompt}
+                  title={prompt}
+                  isLast={idx === arr.length - 1}
+                  onPress={() => launchAgent(undefined, prompt)}
+                />
+              ))}
+            </ListGroup>
+
+            <TouchableOpacity
+              style={styles.dangerCta}
+              onPress={() => router.push('/(tabs)/emergency')}
+              activeOpacity={0.85}
+            >
+              <Siren size={17} color={palette.error} strokeWidth={2.2} />
+              <Text style={styles.dangerCtaText}>Open Emergency Danger-Sign Guide (ESC-1–6)</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionWrap: {
+  safe: { flex: 1, backgroundColor: palette.background },
+  content: {
     paddingHorizontal: spacing.lg,
+    paddingBottom: 110,
   },
-  quickBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
+  headerBlock: {
+    marginTop: 4,
+    marginBottom: spacing.md,
   },
-  quickActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: palette.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
+  displayTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.textPrimary,
   },
-  quickActionText: {
-    fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    color: '#FFFFFF',
-  },
-  quickActionSecondary: {
-    backgroundColor: '#E7F3EC',
-  },
-  quickActionSecondaryText: {
-    fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    color: palette.primaryDark,
-  },
-  quickActionDanger: {
-    backgroundColor: '#FEE2E2',
-  },
-  quickActionDangerText: {
-    fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    color: '#DC2626',
+  subtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: 'PlusJakartaSans-Medium',
+    color: palette.textSecondary,
+    marginTop: 2,
   },
   riskBanner: {
     flexDirection: 'row',
-    gap: spacing.sm,
-    backgroundColor: '#FEE2E2',
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    padding: spacing.md,
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: palette.errorSoft,
+    borderWidth: 1,
+    borderColor: '#FECACA',
     borderRadius: radius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: '#DC2626',
+    padding: 12,
+    marginBottom: spacing.md,
   },
-  riskBannerTitle: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: '#991B1B' },
-  riskBannerText: { fontSize: 12, fontFamily: 'Inter-Regular', color: '#B91C1C', marginTop: 2 },
-  pendingBanner: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    backgroundColor: '#FEF3C7',
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
+  riskTitle: { fontSize: 13, fontFamily: 'PlusJakartaSans-Bold', color: palette.error },
+  riskText: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: '#7F1D1D', marginTop: 2, lineHeight: 18 },
+  memberCard: {
+    backgroundColor: palette.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: palette.border,
     padding: spacing.md,
-    borderRadius: radius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: '#B45309',
   },
-  pendingBannerTitle: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: '#92400E' },
-  pendingBannerText: { fontSize: 12, fontFamily: 'Inter-Regular', color: '#B45309', marginTop: 2 },
-  memberHeader: { flexDirection: 'row', gap: spacing.sm },
+  memberTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   memberAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: palette.primary,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: palette.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  memberTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  memberName: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  memberMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary, marginTop: 1 },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  roleTag: {
-    backgroundColor: '#F1F5F3',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  roleTagText: { fontSize: 10, fontFamily: 'Inter-SemiBold', color: palette.textSecondary },
-  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  phoneText: { fontSize: 12, fontFamily: 'Inter-Medium', color: palette.primary },
-  recordGroup: {
-    marginTop: spacing.md,
-    backgroundColor: '#F0F7F3',
-    borderRadius: radius.sm,
-    padding: spacing.sm,
-  },
-  recordGroupTitle: {
-    fontSize: 10,
-    fontFamily: 'Inter-Bold',
-    color: palette.primary,
-    letterSpacing: 0.8,
-    marginBottom: spacing.xs,
-  },
-  recordRow: { flexDirection: 'row', gap: spacing.xs, alignItems: 'flex-start', marginTop: 4 },
-  recordIcon: { width: 24, alignItems: 'center', paddingTop: 1 },
-  recordLabel: { fontSize: 11, fontFamily: 'Inter-Medium', color: palette.textTertiary },
-  recordValue: { fontSize: 13, fontFamily: 'Inter-Regular', color: palette.textPrimary, lineHeight: 18 },
-  memberVisitsWrap: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-    gap: 6,
-  },
-  memberVisitsTitle: {
-    fontSize: 10,
-    fontFamily: 'Inter-Bold',
-    color: palette.textTertiary,
-    letterSpacing: 0.6,
-  },
-  memberVisitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-    backgroundColor: '#F8FAF9',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  memberVisitText: {
-    fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    color: palette.textPrimary,
-  },
-  inlineCheckBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: palette.primary,
+  memberName: { fontSize: 15, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary },
+  memberMeta: { fontSize: 13, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary },
+  riskPill: {
+    backgroundColor: palette.errorSoft,
     paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
   },
-  inlineCheckUndo: {
-    backgroundColor: '#FEF3C7',
+  riskPillText: { fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', color: palette.error },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  tagChip: {
+    backgroundColor: palette.surfaceMuted,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  inlineCheckText: {
-    fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
-    color: '#FFFFFF',
+  tagChipText: { fontSize: 12, fontFamily: 'PlusJakartaSans-Medium', color: palette.textSecondary },
+  memberAlert: {
+    marginTop: 8,
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    color: palette.error,
   },
-  noVisits: { fontSize: 13, fontFamily: 'Inter-Regular', color: palette.textTertiary },
-  historyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  historyTitle: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  historyMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary, marginTop: 1 },
+  memberAiBtn: {
+    marginTop: 12,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: radius.sm,
+    backgroundColor: palette.primarySoft,
+  },
+  memberAiBtnText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primaryDark },
+  primaryCta: {
+    minHeight: 48,
+    borderRadius: radius.md,
+    backgroundColor: palette.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryCtaText: { fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', color: '#FFFFFF' },
+  dangerCta: {
+    minHeight: 48,
+    borderRadius: radius.md,
+    backgroundColor: palette.errorSoft,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  dangerCtaText: { fontSize: 13, fontFamily: 'PlusJakartaSans-Bold', color: palette.error },
+  emptyBox: {
+    backgroundColor: palette.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: spacing.xl,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: { fontSize: 15, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary },
+  emptyText: { fontSize: 13, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary, textAlign: 'center' },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: palette.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aiCard: {
+    backgroundColor: palette.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: spacing.md,
+    gap: 10,
+  },
+  aiCardTitle: { fontSize: 16, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary },
+  aiCardText: { fontSize: 13, lineHeight: 20, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary },
 });

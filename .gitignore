@@ -38,3 +38,7 @@ yarn-error.*
 __pycache__/
 *.py[cod]
 backend/data/
+backend/.venv/
+
+# downloaded offline models
+models/

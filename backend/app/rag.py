@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .embeddings import MultilingualE5Embedder
+
 
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
@@ -448,8 +450,13 @@ class OfflineProtocolRAG:
         self.idf: Dict[str, float] = {}
         self.avg_dl: float = 0.0
         self._llm = None
+        self._embedder = MultilingualE5Embedder()
         self._load_corpus()
+        self._embedder.ensure_index(self.chunks)
         self._maybe_load_local_llm()
+
+    def embeddings_status(self) -> Dict[str, object]:
+        return self._embedder.status()
 
     def corpus_size_bytes(self) -> int:
         if self.protocols_path.is_dir():
@@ -617,6 +624,7 @@ class OfflineProtocolRAG:
         is_hbnc_check_baby = bool(re.search(r"\bhbnc\b", q_lower)) and bool(re.search(r"\b(?:kya\s*kya\s*dekhna|what\s*to\s*check)\b", q_lower))
         is_can_vacc_mild_ill = is_vacc_query and bool(re.search(r"\b(?:halka\s*bukhar|mild\s*fever|thode\s*dast|diarrhoea|malnutrition|kuposhan)\b", q_lower))
         is_penta3_13w = bool(re.search(r"\b(?:teesra\s*penta|penta[\s-]*3|13\s*(?:haft|week)|14\s*week)\b", q_lower))
+        dense_scores = self._embedder.score_query(query)
         hits: List[RetrievalHit] = []
 
         for chunk in self.chunks:
@@ -713,6 +721,12 @@ class OfflineProtocolRAG:
                 score *= 0.70
             kw_matches = sum(1 for kw in chunk.keywords if kw.lower() in q_lower)
             score += kw_matches * 0.65
+
+            # Hybrid dense semantic boost from offline intfloat/multilingual-e5-small
+            if dense_scores:
+                cos_sim = dense_scores.get(chunk.doc_id, 0.0)
+                if cos_sim > 0.72:
+                    score += (cos_sim - 0.72) * 14.0
 
             # Escalation already ran first; down-weight ESC sections for non-escalation QA,
             # and down-weight VIS sections unless the worker asks about the visit list.

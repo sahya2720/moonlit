@@ -1,338 +1,367 @@
-import {
-  AreaScopeToggle,
-  BackendStatusBanner,
-  Card,
-  Chip,
-  EmptyState,
-  HouseholdCard,
-  PrimaryButton,
-  ScreenHeader,
-} from '@/components/ui';
-import { CHANDRAPURI_VILLAGES } from '@/data/households';
-import { t } from '@/data/i18n';
-import { palette, radius, spacing } from '@/theme';
+import { BottomSheet, ListGroup, ListRow } from '@/components/CalmPrimitives';
+import { BackendStatusBanner } from '@/components/ui';
 import { useAppStore } from '@/store/appStore';
+import { palette, radius, spacing } from '@/theme';
 import { router } from 'expo-router';
-import { Home, Plus, Search, X } from 'lucide-react-native';
+import { Check, Plus, Search, SlidersHorizontal, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const FILTERS = [
-  'All',
-  'High Risk',
-  'Pregnant Women',
-  'Newborns (0-2m)',
-  'Children (<5y)',
-  'Chronic Diseases',
-  'Pending Visits',
-] as const;
+type CohortFilter = 'all' | 'high_risk' | 'pregnant' | 'children' | 'ncd';
 
-export default function HouseholdsScreen() {
-  const { households, scopedHouseholds, areaScope, setAreaScope, activeAsha, language } = useAppStore();
+const FILTER_OPTIONS: { value: CohortFilter; label: string; hint: string }[] = [
+  { value: 'all', label: 'All Families', hint: 'Show every household in your current village scope' },
+  { value: 'high_risk', label: 'High-Risk Only', hint: 'Flagged VIS P1 priority households' },
+  { value: 'pregnant', label: 'Pregnant (ANC)', hint: 'Households with expectant mothers' },
+  { value: 'children', label: 'Children & Newborns', hint: 'Under-5 immunisation, HBNC & MUAC cohort' },
+  { value: 'ncd', label: 'NCD (Hypertension / Diabetes)', hint: 'Monthly BP & blood sugar follow-ups' },
+];
+
+export default function FamiliesScreen() {
+  const { scopedHouseholds, areaScope, activeAsha } = useAppStore();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All');
-  const [selectedVillage, setSelectedVillage] = useState<string>('All Villages');
+  const [cohort, setCohort] = useState<CohortFilter>('all');
+  const [showFilters, setShowFilters] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(40);
 
-  const cohortStats = useMemo(() => {
-    let highRisk = 0;
-    let pregnant = 0;
-    let under5 = 0;
-    let ncd = 0;
-    for (const h of scopedHouseholds) {
-      if (h.highRisk) highRisk += 1;
-      for (const m of h.members) {
-        if (m.isPregnant) pregnant += 1;
-        if (m.childAgeMonths !== undefined && m.childAgeMonths < 60) under5 += 1;
-        if ((m.chronicDiseases?.length ?? 0) > 0) ncd += 1;
-      }
-    }
-    return { highRisk, pregnant, under5, ncd };
-  }, [scopedHouseholds]);
-
-  const availableVillages = useMemo(() => {
-    const known = new Set<string>(CHANDRAPURI_VILLAGES);
-    for (const h of households) {
-      if (h.village) known.add(h.village);
-    }
-    return ['All Villages', ...Array.from(known)];
-  }, [households]);
+  const highRiskCount = useMemo(
+    () => scopedHouseholds.filter((h) => h.highRisk).length,
+    [scopedHouseholds]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return scopedHouseholds
-      .filter((h) => {
-        if (
-          areaScope === 'all_chandrapuri' &&
-          selectedVillage !== 'All Villages' &&
-          h.village !== selectedVillage
-        ) {
-          return false;
-        }
-        const matchesQuery =
-          !q ||
-          h.familyName.toLowerCase().includes(q) ||
-          (h.headName?.toLowerCase().includes(q) ?? false) ||
-          h.houseNumber.toLowerCase().includes(q) ||
-          h.village.toLowerCase().includes(q) ||
-          h.id.toLowerCase().includes(q) ||
-          h.members.some(
-            (m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)
-          );
-        if (!matchesQuery) return false;
-        switch (filter) {
-          case 'High Risk':
-            return h.highRisk;
-          case 'Pregnant Women':
-            return h.members.some((m) => m.isPregnant);
-          case 'Newborns (0-2m)':
-            return h.members.some((m) => m.childAgeMonths !== undefined && m.childAgeMonths <= 2);
-          case 'Children (<5y)':
-            return h.members.some((m) => m.childAgeMonths !== undefined && m.childAgeMonths < 60);
-          case 'Chronic Diseases':
-            return h.members.some((m) => (m.chronicDiseases?.length ?? 0) > 0);
-          case 'Pending Visits':
-            return h.pendingActivities.length > 0;
-          default:
-            return true;
-        }
-      })
-      .sort((a, b) => {
-        const aLocal = a.id.startsWith('HH-LOCAL-');
-        const bLocal = b.id.startsWith('HH-LOCAL-');
-        if (aLocal !== bLocal) return aLocal ? -1 : 1;
-        if (aLocal && bLocal) return b.id.localeCompare(a.id);
-        if (a.highRisk !== b.highRisk) return a.highRisk ? -1 : 1;
-        const pendDiff = (b.pendingActivities.length > 0 ? 1 : 0) - (a.pendingActivities.length > 0 ? 1 : 0);
-        if (pendDiff !== 0) return pendDiff;
-        return a.id.localeCompare(b.id);
-      });
-  }, [scopedHouseholds, areaScope, selectedVillage, query, filter]);
+    return scopedHouseholds.filter((h) => {
+      if (cohort === 'high_risk' && !h.highRisk) return false;
+      if (cohort === 'pregnant' && !h.members.some((m) => m.isPregnant)) return false;
+      if (
+        cohort === 'children' &&
+        !h.members.some((m) => m.childAgeMonths !== undefined || m.age <= 5)
+      ) {
+        return false;
+      }
+      if (
+        cohort === 'ncd' &&
+        !h.members.some((m) => (m.chronicDiseases?.length ?? 0) > 0)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        h.familyName.toLowerCase().includes(q) ||
+        (h.headName && h.headName.toLowerCase().includes(q)) ||
+        h.village.toLowerCase().includes(q) ||
+        h.id.toLowerCase().includes(q) ||
+        h.members.some((m) => m.name.toLowerCase().includes(q))
+      );
+    });
+  }, [scopedHouseholds, query, cohort]);
+
+  const activeFilterLabel =
+    cohort === 'all' ? null : FILTER_OPTIONS.find((f) => f.value === cohort)?.label;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
-      <ScreenHeader
-        title={t('households', language)}
-        subtitle={
-          areaScope === 'my_villages'
-            ? `${scopedHouseholds.length} families in ${activeAsha.villages.join(', ')} · ${households.length} total block`
-            : `${households.length} mapped families across Chandrapuri`
-        }
-        icon={<Home size={22} color="#FFFFFF" strokeWidth={2} />}
-      />
-      <BackendStatusBanner />
-
-      <View style={styles.topControls}>
-        <View style={styles.scopeRow}>
-          <AreaScopeToggle />
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.displayTitle}>Families</Text>
+            <Text style={styles.subtitle}>
+              {scopedHouseholds.length} registered · {highRiskCount} high-risk ·{' '}
+              {areaScope === 'my_villages' ? activeAsha.villages.join(', ') : 'All Chandrapuri'}
+            </Text>
+          </View>
           <TouchableOpacity
-            style={styles.registerBtn}
+            style={styles.addBtn}
             onPress={() => router.push('/(tabs)/add-household')}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Register new family"
           >
-            <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
-            <Text style={styles.registerBtnText}>Register</Text>
+            <Plus size={16} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.addBtnText}>Add</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.cohortStrip}>
-          <Text style={styles.cohortText}>{cohortStats.highRisk} High-Risk</Text>
-          <Text style={styles.cohortDot}>·</Text>
-          <Text style={styles.cohortText}>{cohortStats.pregnant} Pregnant</Text>
-          <Text style={styles.cohortDot}>·</Text>
-          <Text style={styles.cohortText}>{cohortStats.under5} Under-5</Text>
-          <Text style={styles.cohortDot}>·</Text>
-          <Text style={styles.cohortText}>{cohortStats.ncd} NCD</Text>
-        </View>
-      </View>
+        <BackendStatusBanner compact />
 
-      <View style={styles.searchWrap}>
-        <View style={styles.searchBar}>
-          <Search size={18} color={palette.textTertiary} strokeWidth={2} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search family, head, member ID, village…"
-            placeholderTextColor={palette.textTertiary}
-            value={query}
-            onChangeText={setQuery}
-          />
-          {query ? (
-            <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
-              <X size={16} color={palette.textTertiary} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      </View>
-
-      <View style={styles.chipsRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {FILTERS.map((f) => (
-            <Chip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
-          ))}
-        </ScrollView>
-      </View>
-
-      {areaScope === 'all_chandrapuri' ? (
-        <View style={styles.villageRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {availableVillages.map((v) => (
-              <Chip
-                key={v}
-                label={v}
-                active={selectedVillage === v}
-                onPress={() => setSelectedVillage(v)}
-              />
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      <FlatList
-        data={filtered}
-        keyExtractor={(h) => h.id}
-        initialNumToRender={20}
-        maxToRenderPerBatch={25}
-        windowSize={7}
-        contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.xs }}
-        ListHeaderComponent={
-          <Text style={styles.resultCount}>
-            {filtered.length} household{filtered.length === 1 ? '' : 's'} shown (high-risk &amp; due first)
-          </Text>
-        }
-        renderItem={({ item }) => (
-          <HouseholdCard
-            h={item}
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/household-detail',
-                params: { id: item.id },
-              })
-            }
-          />
-        )}
-        ListEmptyComponent={
-          scopedHouseholds.length === 0 && households.length > 0 && areaScope === 'my_villages' ? (
-            <View style={{ alignItems: 'center', paddingBottom: spacing.md }}>
-              <EmptyState
-                title="No households in selected villages"
-                message={`No households matched ${activeAsha.villages.join(', ')} in current data.`}
-              />
-              <PrimaryButton
-                label="View All Chandrapuri"
-                small
-                onPress={() => setAreaScope('all_chandrapuri')}
-              />
-            </View>
-          ) : (
-            <EmptyState
-              title="No households found"
-              message="Try a different search, village, or clinical cohort filter."
+        {/* Search + Single Filter Sheet Trigger */}
+        <View style={styles.searchRow}>
+          <View style={styles.searchBox}>
+            <Search size={16} color={palette.textTertiary} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search name, village, or HH ID"
+              placeholderTextColor={palette.textTertiary}
+              value={query}
+              onChangeText={setQuery}
             />
-          )
-        }
-        ListFooterComponent={
-          <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/(tabs)/add-household')}>
-            <Card style={styles.addCard}>
-              <Plus size={18} color={palette.primary} strokeWidth={2.2} />
-              <Text style={styles.addText}>Register a new Chandrapuri household</Text>
-            </Card>
+            {query ? (
+              <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
+                <X size={16} color={palette.textTertiary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <TouchableOpacity
+            style={[styles.filterBtn, cohort !== 'all' && styles.filterBtnActive]}
+            onPress={() => setShowFilters(true)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Filter families"
+          >
+            <SlidersHorizontal
+              size={16}
+              color={cohort !== 'all' ? '#FFFFFF' : palette.textPrimary}
+              strokeWidth={2}
+            />
+            <Text style={[styles.filterBtnText, cohort !== 'all' && { color: '#FFFFFF' }]}>
+              {cohort !== 'all' ? 'Filter (1)' : 'Filter'}
+            </Text>
           </TouchableOpacity>
-        }
-      />
+        </View>
+
+        {activeFilterLabel && (
+          <View style={styles.activeFilterBar}>
+            <Text style={styles.activeFilterText}>Filtered by: {activeFilterLabel}</Text>
+            <TouchableOpacity onPress={() => setCohort('all')}>
+              <Text style={styles.clearFilterText}>Clear</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {filtered.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>No matching families</Text>
+            <Text style={styles.emptyText}>Try clearing the search query or cohort filter.</Text>
+          </View>
+        ) : (
+          <ListGroup>
+            {filtered.slice(0, visibleCount).map((hh, idx) => {
+              const dueCount = hh.pendingActivities.length;
+              return (
+                <ListRow
+                  key={hh.id}
+                  title={hh.headName || hh.familyName}
+                  subtitle={`${hh.village} · ${hh.members.length} members${
+                    dueCount > 0 ? ` · ${dueCount} due` : ''
+                  }`}
+                  leading={
+                    <View
+                      style={[
+                        styles.dot,
+                        { backgroundColor: hh.highRisk ? palette.error : palette.borderStrong },
+                      ]}
+                    />
+                  }
+                  badge={hh.highRisk ? 'High-Risk' : dueCount > 0 ? `${dueCount} due` : undefined}
+                  badgeTone={hh.highRisk ? 'danger' : 'brand'}
+                  isLast={idx === Math.min(filtered.length, visibleCount) - 1}
+                  onPress={() =>
+                    router.push({ pathname: '/(tabs)/household-detail', params: { id: hh.id } })
+                  }
+                />
+              );
+            })}
+          </ListGroup>
+        )}
+
+        {filtered.length > visibleCount && (
+          <TouchableOpacity
+            style={styles.loadMoreBtn}
+            onPress={() => setVisibleCount((c) => c + 40)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.loadMoreText}>
+              Show more ({filtered.length - visibleCount} remaining)
+            </Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
+
+      <BottomSheet
+        visible={showFilters}
+        title="Filter Families"
+        subtitle="Select a clinical cohort to focus your register"
+        onClose={() => setShowFilters(false)}
+      >
+        <View style={{ gap: 8 }}>
+          {FILTER_OPTIONS.map((opt) => {
+            const active = cohort === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                style={[styles.filterOption, active && styles.filterOptionActive]}
+                onPress={() => {
+                  setCohort(opt.value);
+                  setShowFilters(false);
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.filterOptLabel, active && { color: palette.primaryDark }]}>
+                    {opt.label}
+                  </Text>
+                  <Text style={styles.filterOptHint}>{opt.hint}</Text>
+                </View>
+                {active ? <Check size={18} color={palette.primary} strokeWidth={2.5} /> : null}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  topControls: {
+  safe: { flex: 1, backgroundColor: palette.background },
+  content: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.xs,
+    paddingTop: spacing.md,
+    paddingBottom: 110,
   },
-  scopeRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.xs,
+    gap: 12,
+    marginBottom: spacing.md,
   },
-  registerBtn: {
+  displayTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.textPrimary,
+  },
+  subtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: 'PlusJakartaSans-Medium',
+    color: palette.textSecondary,
+    marginTop: 2,
+  },
+  addBtn: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: palette.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  registerBtnText: {
-    fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    color: '#FFFFFF',
-  },
-  cohortStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0F7F3',
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    backgroundColor: palette.primary,
   },
-  cohortText: {
-    fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
-    color: palette.primaryDark,
+  addBtnText: {
+    fontSize: 14,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: '#FFFFFF',
   },
-  cohortDot: {
-    fontSize: 11,
-    color: palette.textTertiary,
-  },
-  searchWrap: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  searchBar: {
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 8,
+    marginBottom: spacing.md,
+  },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
     backgroundColor: palette.surface,
-    borderRadius: 14,
     borderWidth: 1,
     borderColor: palette.border,
-    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
   },
   searchInput: {
     flex: 1,
-    paddingVertical: 11,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
   },
-  chipsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  villageRow: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xs,
-  },
-  resultCount: {
-    fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
-    color: palette.textTertiary,
-    marginBottom: spacing.sm,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  addCard: {
+  filterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    borderWidth: 1.5,
-    borderColor: palette.primary,
-    borderStyle: 'dashed',
+    gap: 6,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
   },
-  addText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  filterBtnActive: {
+    backgroundColor: palette.primary,
+    borderColor: palette.primary,
+  },
+  filterBtnText: {
+    fontSize: 13,
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    color: palette.textPrimary,
+  },
+  activeFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: palette.primarySoft,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.sm,
+    marginBottom: spacing.sm,
+  },
+  activeFilterText: {
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    color: palette.primaryDark,
+  },
+  clearFilterText: {
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.primary,
+  },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  emptyCard: {
+    backgroundColor: palette.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: spacing.xl,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyTitle: { fontSize: 16, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary },
+  emptyText: { fontSize: 13, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary },
+  loadMoreBtn: {
+    marginTop: spacing.md,
+    minHeight: 48,
+    borderRadius: radius.md,
+    backgroundColor: palette.surface,
+    borderWidth: 1,
+    borderColor: palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadMoreText: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primary },
+  filterOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 58,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    backgroundColor: palette.background,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  filterOptionActive: {
+    backgroundColor: palette.primarySoft,
+    borderColor: palette.primary,
+  },
+  filterOptLabel: { fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary },
+  filterOptHint: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary, marginTop: 2 },
 });

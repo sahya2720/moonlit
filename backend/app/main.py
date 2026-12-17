@@ -11,8 +11,11 @@ from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from app.agent import build_daily_briefing, evaluate_vitals_danger, run_clinical_agent
+from app.db import LocalSQLiteDB
 from app.escalation import check_escalation
 from app.guardrails import check_guardrails
+from app.llm import HybridLLMAdapter
 from app.rag import OfflineProtocolRAG
 from app.referrals import ReferralStore, build_compact_sms
 from app.register import (
@@ -42,9 +45,16 @@ app.add_middleware(
 )
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+sqlite_db = LocalSQLiteDB(DATA_DIR / "swasthya_saathi.db")
+llm_adapter = HybridLLMAdapter()
 rag_engine = OfflineProtocolRAG()
 households_db = load_or_create_register(DATA_DIR)
-referral_store = ReferralStore(DATA_DIR / "referrals_queue.json")
+_existing_ids = {h.get("id") for h in households_db}
+for _custom_hh in sqlite_db.load_custom_households():
+    if _custom_hh.get("id") not in _existing_ids:
+        households_db.insert(0, _custom_hh)
+        _existing_ids.add(_custom_hh.get("id"))
+referral_store = ReferralStore(DATA_DIR / "referrals_queue.json", db=sqlite_db)
 
 
 class AskRequest(BaseModel):
@@ -87,6 +97,24 @@ class ReferralCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class AgentRunRequest(BaseModel):
+    question: str
+    language: str = "en"
+    householdId: Optional[str] = None
+    memberName: Optional[str] = None
+    vitals: Optional[Dict[str, Any]] = None
+
+
+class VisitLogCreate(BaseModel):
+    id: Optional[str] = None
+    householdId: Optional[str] = None
+    memberName: str
+    category: str = "General"
+    vitals: Dict[str, Any] = Field(default_factory=dict)
+    notes: str = ""
+    completedAt: Optional[str] = None
+
+
 def _memory_mb() -> float:
     if psutil is not None:
         proc = psutil.Process(os.getpid())
@@ -102,6 +130,9 @@ def health() -> Dict[str, Any]:
         "protocolChunks": len(rag_engine.chunks),
         "householdsCount": len(households_db),
         "memoryMb": _memory_mb(),
+        "llm": llm_adapter.status(),
+        "embeddings": rag_engine.embeddings_status(),
+        "sqlite": sqlite_db.stats(),
     }
 
 
@@ -221,7 +252,181 @@ def list_households(
 @app.post("/api/households")
 def add_household(household: Dict[str, Any]) -> Dict[str, Any]:
     households_db.insert(0, household)
+    sqlite_db.save_household(household)
     return {"status": "created", "id": household.get("id")}
+
+
+@app.post("/api/agent/run")
+def run_agent(req: AgentRunRequest) -> Dict[str, Any]:
+    result = run_clinical_agent(
+        question=req.question,
+        rag_engine=rag_engine,
+        households_db=households_db,
+        llm=llm_adapter,
+        language=req.language,
+        household_id=req.householdId,
+        member_name=req.memberName,
+        vitals=req.vitals,
+    )
+    sqlite_db.save_agent_run(
+        run_id=result["runId"],
+        query=req.question,
+        household_id=req.householdId,
+        mode=result["mode"],
+        escalated=result["escalated"],
+        refused=result["refused"],
+        trace=result["steps"],
+    )
+    return result
+
+
+@app.get("/api/agent/briefing")
+def get_agent_briefing(
+    village: Optional[str] = Query(default=None),
+    language: str = Query(default="en"),
+) -> Dict[str, Any]:
+    return build_daily_briefing(
+        households_db=households_db,
+        referrals=referral_store.referrals,
+        llm=llm_adapter,
+        village=village,
+        language=language,
+    )
+
+
+@app.get("/api/agent/runs")
+def list_agent_runs(limit: int = Query(default=20, ge=1, le=100)) -> Dict[str, Any]:
+    return {"runs": sqlite_db.recent_agent_runs(limit=limit)}
+
+
+@app.get("/api/protocols")
+def list_protocols(
+    q: str = "",
+    category: str = "",
+    limit: int = Query(default=120, ge=1, le=200),
+) -> Dict[str, Any]:
+    categories = sorted({c.category for c in rag_engine.chunks if c.category})
+    items = rag_engine.chunks
+    if category.strip():
+        cl = category.strip().lower()
+        items = [c for c in items if c.category.lower() == cl]
+    if q.strip():
+        ql = q.strip().lower()
+        items = [
+            c
+            for c in items
+            if ql in c.title.lower()
+            or ql in c.section.lower()
+            or ql in c.content.lower()
+            or ql in c.doc_id.lower()
+            or ql in c.local_terms.lower()
+        ]
+    return {
+        "total": len(items),
+        "categories": categories,
+        "protocols": [
+            {
+                "id": c.doc_id,
+                "title": c.title,
+                "section": c.section,
+                "sectionTitle": c.section_title or c.section,
+                "groupTitle": c.group_title,
+                "category": c.category,
+                "page": c.page,
+                "content": c.content[:600],
+            }
+            for c in items[:limit]
+        ],
+    }
+
+
+@app.get("/api/visits/logs")
+def get_visit_logs(
+    household_id: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> Dict[str, Any]:
+    logs = sqlite_db.list_visit_logs(household_id=household_id, limit=limit)
+    return {"count": len(logs), "logs": logs}
+
+
+@app.post("/api/visits/logs")
+def create_visit_log(req: VisitLogCreate) -> Dict[str, Any]:
+    danger_flags = evaluate_vitals_danger(req.vitals)
+    record = sqlite_db.save_visit_log(
+        {
+            **req.model_dump(),
+            "dangerFlags": danger_flags,
+        }
+    )
+    return {"log": record, "dangerFlags": danger_flags}
+
+
+@app.get("/api/analytics/phc")
+def get_phc_analytics() -> Dict[str, Any]:
+    visits = generate_daily_visits(households_db, limit=None)
+    logs = sqlite_db.list_visit_logs(limit=500)
+    by_village: Dict[str, Dict[str, Any]] = {}
+    for hh in households_db:
+        v_name = str(hh.get("village", "Unknown"))
+        bucket = by_village.setdefault(
+            v_name,
+            {
+                "village": v_name,
+                "households": 0,
+                "members": 0,
+                "highRiskHouseholds": 0,
+                "pregnant": 0,
+                "newborns": 0,
+                "underFive": 0,
+                "hypertension": 0,
+                "diabetes": 0,
+                "dueVisits": 0,
+                "highPriorityVisits": 0,
+                "referrals": 0,
+            },
+        )
+        bucket["households"] += 1
+        if hh.get("highRisk"):
+            bucket["highRiskHouseholds"] += 1
+        for m in hh.get("members", []):
+            bucket["members"] += 1
+            if m.get("isPregnant"):
+                bucket["pregnant"] += 1
+            if m.get("isNewborn") or m.get("age", 99) == 0:
+                bucket["newborns"] += 1
+            if m.get("age", 99) <= 5:
+                bucket["underFive"] += 1
+            if m.get("hasHypertension"):
+                bucket["hypertension"] += 1
+            if m.get("hasDiabetes"):
+                bucket["diabetes"] += 1
+
+    for v in visits:
+        v_name = str(v.get("village", "Unknown"))
+        if v_name in by_village:
+            by_village[v_name]["dueVisits"] += 1
+            if v.get("priority") == "high":
+                by_village[v_name]["highPriorityVisits"] += 1
+
+    for r in referral_store.referrals:
+        v_name = str(r.get("village", "Unknown"))
+        if v_name in by_village:
+            by_village[v_name]["referrals"] += 1
+
+    villages_list = sorted(by_village.values(), key=lambda x: (-x["highPriorityVisits"], x["village"]))
+    return {
+        "referenceDate": REFERENCE_TODAY.isoformat(),
+        "totals": {
+            "households": len(households_db),
+            "members": sum(v["members"] for v in villages_list),
+            "highRiskHouseholds": sum(v["highRiskHouseholds"] for v in villages_list),
+            "dueVisits": len(visits),
+            "highPriorityVisits": sum(1 for v in visits if v.get("priority") == "high"),
+            "loggedVisits": len(logs),
+            "referrals": len(referral_store.referrals),
+        },
+        "villages": villages_list,
+    }
 
 
 @app.get("/api/referrals")
@@ -261,5 +466,7 @@ def get_metrics() -> Dict[str, Any]:
         "register500Kb": reg_kb,
         "protocolChunks": len(rag_engine.chunks),
         "householdsCount": len(households_db),
-        "llmLoaded": rag_engine._llm is not None,
+        "llmLoaded": rag_engine._llm is not None or llm_adapter.configured,
+        "llm": llm_adapter.status(),
+        "sqlite": sqlite_db.stats(),
     }

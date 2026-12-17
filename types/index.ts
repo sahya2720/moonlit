@@ -59,6 +59,19 @@ export interface Household {
   lastVisit?: string;
 }
 
+export interface VisitVitals {
+  bpSystolic?: number;
+  bpDiastolic?: number;
+  tempC?: number;
+  muacCm?: number;
+  bloodSugar?: number;
+  hemoglobin?: number;
+  weightKg?: number;
+  ifaTabletsGiven?: boolean;
+  breastfeedingOk?: boolean;
+  cordCleanDry?: boolean;
+}
+
 export interface Visit {
   id: string;
   householdId: string;
@@ -71,6 +84,7 @@ export interface Visit {
   completed: boolean;
   notes?: string;
   dangerSigns?: string[];
+  vitals?: VisitVitals;
   // HC05 VIS-1..VIS-6 structured fields
   member_id?: string;
   due_item?: string;
@@ -120,6 +134,23 @@ export interface ProtocolRef {
   section_id?: string;
 }
 
+export interface AgentStep {
+  tool: string;
+  status: string;
+  summary: string;
+  latencyMs: number;
+}
+
+export interface AgentProposedAction {
+  id: string;
+  type: 'schedule_visit' | 'create_referral';
+  title: string;
+  description: string;
+  requiresConfirmation: boolean;
+  payload: Record<string, any>;
+  executed?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -135,6 +166,76 @@ export interface ChatMessage {
   mode?: string;
   replyLanguage?: LangCode;
   rawEnglishAnswer?: string;
+  agentSteps?: AgentStep[];
+  proposedActions?: AgentProposedAction[];
+  householdContextSummary?: string;
+  vitalFlags?: string[];
+}
+
+export interface DailyBriefingResponse {
+  referenceDate: string;
+  scopeVillage: string;
+  narrative: string;
+  counts: {
+    totalDue: number;
+    highPriority: number;
+    mediumPriority: number;
+    pendingReferrals: number;
+  };
+  topVillages: { village: string; highRiskCount: number }[];
+  categoryBreakdown: Record<string, number>;
+  topCases: {
+    visitId?: string;
+    householdId?: string;
+    memberName?: string;
+    village?: string;
+    category?: string;
+    reason?: string;
+    priority?: string;
+  }[];
+  mode: string;
+  llm?: { configured: boolean; provider: string; model: string };
+  latencyMs: number;
+}
+
+export interface ProtocolLibraryItem {
+  id: string;
+  title: string;
+  section: string;
+  sectionTitle: string;
+  groupTitle: string;
+  category: string;
+  page: number;
+  content: string;
+}
+
+export interface PhcVillageStats {
+  village: string;
+  households: number;
+  members: number;
+  highRiskHouseholds: number;
+  pregnant: number;
+  newborns: number;
+  underFive: number;
+  hypertension: number;
+  diabetes: number;
+  dueVisits: number;
+  highPriorityVisits: number;
+  referrals: number;
+}
+
+export interface PhcAnalyticsResponse {
+  referenceDate: string;
+  totals: {
+    households: number;
+    members: number;
+    highRiskHouseholds: number;
+    dueVisits: number;
+    highPriorityVisits: number;
+    loggedVisits: number;
+    referrals: number;
+  };
+  villages: PhcVillageStats[];
 }
 
 export interface EmergencyCategory {

@@ -22,18 +22,34 @@ def build_compact_sms(referral: Dict[str, Any]) -> str:
 
 
 class ReferralStore:
-    def __init__(self, store_path: Optional[Path] = None):
+    def __init__(self, store_path: Optional[Path] = None, db: Optional[Any] = None):
         if store_path is None:
             store_path = Path(__file__).resolve().parent.parent / "data" / "referrals_queue.json"
         self.store_path = Path(store_path)
+        self.db = db
         self.referrals: List[Dict[str, Any]] = self._load()
 
     def _load(self) -> List[Dict[str, Any]]:
+        if self.db is not None:
+            db_items = self.db.load_referrals()
+            if db_items:
+                return db_items
+            if self.store_path.exists():
+                legacy = json.loads(self.store_path.read_text(encoding="utf-8"))
+                for item in reversed(legacy):
+                    if item.get("id"):
+                        self.db.save_referral(item)
+                return legacy
+            return []
         if self.store_path.exists():
             return json.loads(self.store_path.read_text(encoding="utf-8"))
         return []
 
     def _save(self) -> None:
+        if self.db is not None:
+            for item in self.referrals:
+                if item.get("id"):
+                    self.db.save_referral(item)
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         self.store_path.write_text(json.dumps(self.referrals, indent=2), encoding="utf-8")
 

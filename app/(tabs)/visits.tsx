@@ -1,5 +1,5 @@
+import { VisitVitalsModal } from '@/components/VisitVitalsModal';
 import {
-  AreaScopeToggle,
   BackendStatusBanner,
   Card,
   Chip,
@@ -57,7 +57,7 @@ const VISIT_TYPES: VisitType[] = [
 function visitIcon(type: string) {
   if (type.includes('ANC') || type.includes('Newborn'))
     return <Baby size={20} color={palette.primary} strokeWidth={2} />;
-  if (type.includes('Immun')) return <Syringe size={20} color="#0F766E" strokeWidth={2} />;
+  if (type.includes('Immun')) return <Syringe size={20} color="#7C3AED" strokeWidth={2} />;
   if (type.includes('BP') || type.includes('Diabetes'))
     return <HeartPulse size={20} color="#DC2626" strokeWidth={2} />;
   if (type.includes('Growth')) return <Scale size={20} color="#B45309" strokeWidth={2} />;
@@ -67,7 +67,7 @@ function visitIcon(type: string) {
 function formatStatusLabel(status?: Visit['status']): { label: string; bg: string; fg: string } | null {
   if (status === 'overdue') return { label: 'OVERDUE', bg: '#FEE2E2', fg: '#B91C1C' };
   if (status === 'due_today') return { label: 'DUE TODAY', bg: '#FEF3C7', fg: '#B45309' };
-  if (status === 'due_this_week') return { label: 'DUE THIS WEEK', bg: '#CCFBF1', fg: '#0F766E' };
+  if (status === 'due_this_week') return { label: 'DUE THIS WEEK', bg: '#EDE9FE', fg: '#7C3AED' };
   return null;
 }
 
@@ -95,6 +95,7 @@ export default function VisitsScreen() {
   const [noteText, setNoteText] = useState('');
 
   const [showAdd, setShowAdd] = useState(false);
+  const [vitalsVisit, setVitalsVisit] = useState<Visit | null>(null);
   const [newPatient, setNewPatient] = useState('');
   const [newHouseholdQuery, setNewHouseholdQuery] = useState('');
   const [newVillage, setNewVillage] = useState('');
@@ -266,7 +267,7 @@ export default function VisitsScreen() {
     return (
       <Card style={{ marginBottom: spacing.sm }}>
         <View style={styles.visitRow}>
-          <View style={[styles.visitIcon, v.completed && { backgroundColor: '#E7F3EC' }]}>
+          <View style={[styles.visitIcon, v.completed && { backgroundColor: '#F3EEFF' }]}>
             {v.completed ? <Check size={20} color={palette.primary} strokeWidth={2.5} /> : visitIcon(v.type)}
           </View>
           <View style={{ flex: 1 }}>
@@ -333,6 +334,14 @@ export default function VisitsScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.actionBtn, styles.notesBtn]}
+            onPress={() => setVitalsVisit(v)}
+            activeOpacity={0.85}
+          >
+            <Activity size={15} color={palette.primary} strokeWidth={2} />
+            <Text style={[styles.actionBtnText, { color: palette.primary }]}>Vitals</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.notesBtn]}
             onPress={() => openNotes(v.id, v.notes)}
             activeOpacity={0.85}
           >
@@ -362,30 +371,24 @@ export default function VisitsScreen() {
         title={t('dailyVisitPlanner', language)}
         subtitle={
           areaScope === 'my_villages'
-            ? `${scopedVisits.length} VIS visits in ${activeAsha.villages.join(', ')} (${visits.length} total block)`
-            : `All Chandrapuri VIS-1..6 schedule (${visits.length} visits)`
+            ? `${scopedVisits.length} visits in ${activeAsha.villages.join(', ')} · ${statusCounts.overdue} overdue`
+            : `${visits.length} Chandrapuri visits · ${statusCounts.overdue} overdue`
         }
-        icon={<Calendar size={22} color="#FFFFFF" strokeWidth={2} />}
+        icon={<Calendar size={19} color="#FFFFFF" strokeWidth={2} />}
+        right={
+          <TouchableOpacity style={styles.addBtn} onPress={openAddModal} activeOpacity={0.85}>
+            <Plus size={16} color="#FFFFFF" strokeWidth={2.5} />
+          </TouchableOpacity>
+        }
       />
       <BackendStatusBanner />
 
-      <View style={styles.scopeWrap}>
-        <View style={styles.scopeTopRow}>
-          <AreaScopeToggle />
-          <View style={styles.triageMini}>
-            <Text style={styles.triageMiniText}>
-              {statusCounts.overdue} overdue · {statusCounts.dueToday} today · {statusCounts.dueWeek} week
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.progressWrap}>
+      <View style={[styles.progressWrap, { marginTop: spacing.md }]}>
         <View style={styles.progressHeader}>
-          <Text style={styles.progressLabel}>Today&apos;s progress</Text>
-          <Text style={styles.progressValue}>
-            {completed} of {scopedVisits.length} completed ({filtered.length} shown)
+          <Text style={styles.progressLabel}>
+            {completed}/{scopedVisits.length} completed · {statusCounts.overdue} overdue · {statusCounts.dueToday} today
           </Text>
+          <Text style={styles.progressValue}>{filtered.length} shown</Text>
         </View>
         <View style={styles.progressTrack}>
           <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
@@ -416,9 +419,6 @@ export default function VisitsScreen() {
             <Chip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
           ))}
         </ScrollView>
-        <TouchableOpacity style={styles.addBtn} onPress={openAddModal} activeOpacity={0.85}>
-          <Plus size={18} color="#FFFFFF" strokeWidth={2.5} />
-        </TouchableOpacity>
       </View>
 
       <View style={styles.statusChipsWrap}>
@@ -601,6 +601,18 @@ export default function VisitsScreen() {
           </ScrollView>
         </View>
       </Modal>
+      <VisitVitalsModal
+        visit={vitalsVisit}
+        visible={vitalsVisit !== null}
+        onClose={() => setVitalsVisit(null)}
+        onSaved={(visitId, _vitals, notesSummary) => {
+          if (notesSummary) updateVisitNotes(visitId, notesSummary);
+          const target = scopedVisits.find((x) => x.id === visitId);
+          if (target && !target.completed) {
+            toggleVisitCompleted(visitId, notesSummary || undefined);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -618,14 +630,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   triageMini: {
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
   triageMiniText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primaryDark,
   },
   progressWrap: {
@@ -633,8 +645,8 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  progressLabel: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  progressValue: { fontSize: 13, fontFamily: 'Inter-Bold', color: palette.primary },
+  progressLabel: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary },
+  progressValue: { fontSize: 13, fontFamily: 'PlusJakartaSans-Bold', color: palette.primary },
   progressTrack: {
     height: 10,
     borderRadius: 5,
@@ -657,7 +669,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 9,
     fontSize: 13,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
   },
   chipsRow: {
@@ -686,13 +698,13 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     alignItems: 'center',
     justifyContent: 'center',
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  visitTitle: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, flex: 1 },
-  visitMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.primaryDark, marginTop: 2 },
+  visitTitle: { fontSize: 15, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary, flex: 1 },
+  visitMeta: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: palette.primaryDark, marginTop: 2 },
   metaBadgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -701,13 +713,13 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   visPill: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  visPillText: { fontSize: 10, fontFamily: 'Inter-Bold', color: palette.primary },
-  visitTime: { fontSize: 11, fontFamily: 'Inter-Medium', color: palette.textTertiary },
+  visPillText: { fontSize: 10, fontFamily: 'PlusJakartaSans-Bold', color: palette.primary },
+  visitTime: { fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', color: palette.textTertiary },
   dangerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6 },
   dangerChip: {
     backgroundColor: '#FEE2E2',
@@ -715,10 +727,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
   },
-  dangerChipText: { fontSize: 10, fontFamily: 'Inter-SemiBold', color: '#DC2626' },
+  dangerChipText: { fontSize: 10, fontFamily: 'PlusJakartaSans-SemiBold', color: '#DC2626' },
   notePreview: {
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     fontStyle: 'italic',
     color: palette.textSecondary,
     marginTop: 6,
@@ -736,13 +748,13 @@ const styles = StyleSheet.create({
   },
   undoBtn: { backgroundColor: '#FEF3C7' },
   notesBtn: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
   },
   householdBtn: {
     flex: 0.75,
     backgroundColor: '#F1F5F3',
   },
-  actionBtnText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
+  actionBtnText: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', color: '#FFFFFF' },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.5)',
@@ -761,10 +773,10 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     alignSelf: 'center',
   },
-  modalTitle: { fontSize: 17, fontFamily: 'Inter-Bold', color: palette.textPrimary, marginBottom: spacing.xs },
+  modalTitle: { fontSize: 17, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary, marginBottom: spacing.xs },
   fieldLabel: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
     marginTop: spacing.sm,
   },
@@ -777,7 +789,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 9,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
   },
   noteInput: {
@@ -788,14 +800,14 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
     padding: spacing.sm,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
     textAlignVertical: 'top',
   },
   errorText: {
     marginTop: spacing.xs,
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#DC2626',
   },
   modalActions: {
@@ -806,5 +818,5 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   modalCancel: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  modalCancelText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textTertiary },
+  modalCancelText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textTertiary },
 });

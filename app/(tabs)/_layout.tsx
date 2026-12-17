@@ -1,3 +1,4 @@
+import { FloatingAgentChatbot } from '@/components/FloatingAgentChatbot';
 import { AreaScopeToggle, AppShellTopBar } from '@/components/ui';
 import { t } from '@/data/i18n';
 import { useAppStore } from '@/store/appStore';
@@ -39,24 +40,16 @@ export default function TabLayout() {
   const openReferralsCount = referrals.filter((r) => r.status !== 'completed').length;
 
   const navItems = [
-    { name: 'index', label: t('home', language), href: '/(tabs)' as const, Icon: House, badge: 0 },
-    { name: 'assistant', label: t('assistant', language), href: '/(tabs)/assistant' as const, Icon: Bot, badge: 0 },
-    { name: 'households', label: t('households', language), href: '/(tabs)/households' as const, Icon: Users, badge: 0 },
-    {
-      name: 'visits',
-      label: t('visits', language),
-      href: '/(tabs)/visits' as const,
-      Icon: Calendar,
-      badge: openVisitsCount,
-    },
+    { name: 'index', label: 'Today', href: '/(tabs)' as const, Icon: House, badge: openVisitsCount },
+    { name: 'households', label: 'Families', href: '/(tabs)/households' as const, Icon: Users, badge: 0 },
     {
       name: 'referrals',
-      label: t('referrals', language),
+      label: 'Cases',
       href: '/(tabs)/referrals' as const,
       Icon: ClipboardCheck,
       badge: openReferralsCount,
     },
-    { name: 'profile', label: t('profile', language), href: '/(tabs)/profile' as const, Icon: User, badge: 0 },
+    { name: 'profile', label: 'More', href: '/(tabs)/profile' as const, Icon: User, badge: 0 },
   ];
 
   const onEmergency = pathname.startsWith('/emergency');
@@ -86,21 +79,9 @@ export default function TabLayout() {
               </TouchableOpacity>
             </View>
             <View style={styles.scopeSection}>
-              <Text style={styles.scopeLabel}>
-                {areaScope === 'my_villages' ? 'Active scope: My Villages' : 'Active scope: All Chandrapuri'}
-              </Text>
               <AreaScopeToggle compact />
             </View>
           </View>
-
-          <TouchableOpacity
-            style={[styles.sidebarSosBtn, onEmergency && styles.sidebarSosActive]}
-            onPress={() => router.push('/(tabs)/emergency')}
-            activeOpacity={0.85}
-          >
-            <Siren size={18} color="#FFFFFF" strokeWidth={2.2} />
-            <Text style={styles.sidebarSosText}>{t('emergencies', language)} / SOS</Text>
-          </TouchableOpacity>
 
           <ScrollView style={styles.navScroll} showsVerticalScrollIndicator={false}>
             {navItems.map(({ name, label, href, Icon, badge }) => {
@@ -113,9 +94,9 @@ export default function TabLayout() {
                   activeOpacity={0.8}
                 >
                   <Icon
-                    size={18}
+                    size={17}
                     color={active ? palette.primary : palette.textSecondary}
-                    strokeWidth={active ? 2.3 : 2}
+                    strokeWidth={active ? 2.2 : 1.9}
                   />
                   <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>
                   {badge > 0 ? (
@@ -129,6 +110,17 @@ export default function TabLayout() {
               );
             })}
           </ScrollView>
+
+          <TouchableOpacity
+            style={[styles.sidebarSosBtn, onEmergency && styles.sidebarSosActive]}
+            onPress={() => router.push('/(tabs)/emergency')}
+            activeOpacity={0.85}
+          >
+            <Siren size={16} color={onEmergency ? '#FFFFFF' : palette.error} strokeWidth={2.2} />
+            <Text style={[styles.sidebarSosText, onEmergency && { color: '#FFFFFF' }]}>
+              {t('emergencies', language)} / SOS
+            </Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <View style={{ paddingTop: insets.top, backgroundColor: palette.surface }}>
@@ -156,56 +148,58 @@ export default function TabLayout() {
                   : {
                       backgroundColor: palette.surface,
                       borderTopColor: palette.border,
-                      height: 62 + insets.bottom,
-                      paddingTop: 6,
+                      height: 66 + insets.bottom,
+                      paddingTop: 8,
                       paddingBottom: Math.max(8, insets.bottom),
                     },
-                tabBarItemStyle: { paddingHorizontal: 0 },
-                tabBarLabelStyle: { fontSize: 10, fontFamily: 'Inter-SemiBold' },
+                tabBarItemStyle: { paddingHorizontal: 0, minHeight: 48 },
+                tabBarLabelStyle: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold' },
               }}
             >
               <Tabs.Screen
                 name="index"
                 options={{
-                  title: t('home', language),
-                  tabBarIcon: ({ color, size }) => <House size={size - 1} color={color} strokeWidth={2} />,
-                }}
-              />
-              <Tabs.Screen
-                name="assistant"
-                options={{
-                  title: t('assistant', language),
-                  tabBarIcon: ({ color, size }) => <Bot size={size - 1} color={color} strokeWidth={2} />,
+                  title: 'Today',
+                  tabBarIcon: ({ color, size }) => <House size={size} color={color} strokeWidth={2} />,
                 }}
               />
               <Tabs.Screen
                 name="households"
                 options={{
-                  title: t('households', language),
-                  tabBarIcon: ({ color, size }) => <Users size={size - 1} color={color} strokeWidth={2} />,
-                }}
-              />
-              <Tabs.Screen
-                name="visits"
-                options={{
-                  title: t('visits', language),
-                  tabBarIcon: ({ color, size }) => <Calendar size={size - 1} color={color} strokeWidth={2} />,
+                  title: 'Families',
+                  tabBarIcon: ({ color, size }) => <Users size={size} color={color} strokeWidth={2} />,
                 }}
               />
               <Tabs.Screen
                 name="referrals"
                 options={{
-                  title: t('referrals', language),
+                  title: 'Cases',
                   tabBarIcon: ({ color, size }) => (
-                    <ClipboardCheck size={size - 1} color={color} strokeWidth={2} />
+                    <ClipboardCheck size={size} color={color} strokeWidth={2} />
                   ),
                 }}
               />
               <Tabs.Screen
                 name="profile"
                 options={{
-                  title: t('profile', language),
-                  tabBarIcon: ({ color, size }) => <User size={size - 1} color={color} strokeWidth={2} />,
+                  title: 'More',
+                  tabBarIcon: ({ color, size }) => <User size={size} color={color} strokeWidth={2} />,
+                }}
+              />
+              <Tabs.Screen
+                name="assistant"
+                options={{
+                  title: t('assistant', language),
+                  tabBarButton: () => null,
+                  tabBarItemStyle: { display: 'none' },
+                }}
+              />
+              <Tabs.Screen
+                name="visits"
+                options={{
+                  title: t('visits', language),
+                  tabBarButton: () => null,
+                  tabBarItemStyle: { display: 'none' },
                 }}
               />
               <Tabs.Screen
@@ -236,6 +230,7 @@ export default function TabLayout() {
           </View>
         </View>
       </SafeAreaInsetsContext.Provider>
+      <FloatingAgentChatbot />
     </View>
   );
 }
@@ -246,37 +241,38 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
   },
   sidebar: {
-    width: 256,
+    width: 224,
     backgroundColor: palette.surface,
     borderRightWidth: 1,
     borderRightColor: palette.border,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 14,
     paddingBottom: spacing.md,
   },
   brandBlock: {
-    paddingBottom: spacing.sm,
-    marginBottom: spacing.sm,
+    paddingBottom: 12,
+    marginBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
   brandTitle: {
-    fontSize: 17,
-    fontFamily: 'Inter-Bold',
+    fontSize: 16,
+    fontFamily: 'PlusJakartaSans-Bold',
     color: palette.primaryDark,
+    letterSpacing: -0.2,
   },
   brandSub: {
     fontSize: 11,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.textTertiary,
     marginTop: 2,
   },
   workerCard: {
-    backgroundColor: '#F4F8F6',
-    borderRadius: radius.md,
-    padding: spacing.sm,
+    backgroundColor: '#F6F4FA',
+    borderRadius: radius.sm,
+    padding: 10,
     borderWidth: 1,
-    borderColor: '#DCEAE2',
-    marginBottom: spacing.sm,
+    borderColor: palette.border,
+    marginBottom: 12,
   },
   workerTop: {
     flexDirection: 'row',
@@ -285,12 +281,12 @@ const styles = StyleSheet.create({
   },
   workerName: {
     fontSize: 13,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textPrimary,
   },
   workerMeta: {
     fontSize: 11,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textSecondary,
     marginTop: 2,
   },
@@ -303,23 +299,23 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#DDD6FE',
   },
   switchChipText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primary,
   },
   scopeSection: {
     marginTop: spacing.xs,
     paddingTop: spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: '#E1EDE6',
+    borderTopColor: '#E8E3F2',
     gap: 6,
   },
   scopeLabel: {
     fontSize: 11,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.textSecondary,
   },
   sidebarSosBtn: {
@@ -327,19 +323,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    backgroundColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     borderRadius: radius.sm,
-    paddingVertical: 11,
+    paddingVertical: 10,
     paddingHorizontal: spacing.sm,
-    marginBottom: spacing.sm,
+    marginTop: spacing.sm,
   },
   sidebarSosActive: {
-    backgroundColor: '#991B1B',
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
   },
   sidebarSosText: {
-    fontSize: 13,
-    fontFamily: 'Inter-Bold',
-    color: '#FFFFFF',
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.error,
   },
   navScroll: {
     flex: 1,
@@ -347,37 +346,37 @@ const styles = StyleSheet.create({
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.sm,
+    gap: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
     borderRadius: radius.sm,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   navItemActive: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: palette.primarySoft,
   },
   navLabel: {
     flex: 1,
     fontSize: 14,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.textSecondary,
   },
   navLabelActive: {
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: palette.primaryDark,
   },
   navBadge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: '#EEF2F6',
+    backgroundColor: palette.surfaceMuted,
   },
   navBadgeActive: {
     backgroundColor: palette.primary,
   },
   navBadgeText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
   },
   navBadgeTextActive: {
@@ -388,7 +387,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
   },
   mainPaneWide: {
-    backgroundColor: '#EDF2EF',
+    backgroundColor: palette.background,
     alignItems: 'center',
   },
   contentFrame: {
@@ -396,10 +395,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   contentFrameWide: {
-    maxWidth: 1080,
+    maxWidth: 760,
     backgroundColor: palette.background,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: palette.border,
   },
 });

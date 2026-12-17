@@ -1,0 +1,10 @@
+{
+  "model_names": [
+    "Qwen/Qwen2.5-0.5B-Instruct-GGUF (q4_k_m)",
+    "intfloat/multilingual-e5-small"
+  ],
+  "model_size_mb": 955.4,
+  "peak_ram_mb": 1326.05,
+  "median_latency_ms_cpu": 1115.43,
+  "offline": true
+}

@@ -1,6 +1,7 @@
+import { ProtocolLibraryModal } from '@/components/ProtocolLibraryModal';
 import { t } from '@/data/i18n';
 import { HC05_SUGGESTED_QUESTIONS } from '@/data/protocols';
-import { askProtocolAssistant } from '@/services/api';
+import { askProtocolAssistant, runClinicalAgentApi, type AgentRunApiResponse } from '@/services/api';
 import { hasHindiScript, hasTeluguScript } from '@/services/teluguProtocolSupport';
 import { translateMessageToLanguage } from '@/services/voiceLocalization';
 import {
@@ -11,12 +12,15 @@ import {
 } from '@/services/voiceOutput';
 import { palette, radius, shadow, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
-import type { LangCode } from '@/types';
+import type { AgentProposedAction, LangCode } from '@/types';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   AlertTriangle,
   BookOpen,
   Bot,
+  CheckCircle2,
+  Cpu,
+  Home,
   Mic,
   Route,
   Send,
@@ -71,11 +75,18 @@ interface WebSpeechRecognition {
 }
 
 export default function AssistantScreen() {
-  const params = useLocalSearchParams<{ prefill?: string }>();
+  const params = useLocalSearchParams<{
+    prefill?: string;
+    householdId?: string;
+    memberName?: string;
+  }>();
   const {
     chatMessages,
     addChatMessage,
     clearChat,
+    addVisit,
+    addReferral,
+    households,
     language,
     isOnline,
     backendConnected,
@@ -93,9 +104,65 @@ export default function AssistantScreen() {
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [msgViewLang, setMsgViewLang] = useState<Record<string, LangCode>>({});
+  const [agentMode, setAgentMode] = useState(true);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [contextHouseholdId, setContextHouseholdId] = useState<string | undefined>(
+    params.householdId
+  );
+  const [contextMemberName, setContextMemberName] = useState<string | undefined>(
+    params.memberName
+  );
+  const [executedActions, setExecutedActions] = useState<Record<string, boolean>>({});
+  const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const recognitionRef = useRef<WebSpeechRecognition | null>(null);
   const lastPrefillRef = useRef<string>('');
+
+  useEffect(() => {
+    if (params.householdId) {
+      setContextHouseholdId(params.householdId);
+      setContextMemberName(params.memberName);
+    }
+  }, [params.householdId, params.memberName]);
+
+  const activeHousehold = contextHouseholdId
+    ? households.find((h) => h.id === contextHouseholdId)
+    : undefined;
+
+  const confirmProposedAction = (action: AgentProposedAction) => {
+    if (executedActions[action.id]) return;
+    const p = action.payload || {};
+    if (action.type === 'schedule_visit') {
+      addVisit({
+        id: `VIS-AGT-${Date.now()}`,
+        householdId: p.householdId || activeHousehold?.id || 'HH-0001',
+        householdName: activeHousehold?.familyName || p.memberName || 'Household',
+        village: p.village || activeHousehold?.village || 'Kondapur',
+        patientName: p.memberName || contextMemberName || 'Household Member',
+        type: 'General Follow-up',
+        priority: p.priority === 'high' ? 'high' : 'medium',
+        time: 'Today',
+        completed: false,
+        notes: p.reason || action.description,
+      });
+    } else if (action.type === 'create_referral') {
+      addReferral({
+        id: `REF-AGT-${Date.now()}`,
+        patientName: p.patientName || contextMemberName || 'Patient',
+        age: Number(p.age) || 0,
+        householdId: p.householdId || activeHousehold?.id,
+        village: p.village || activeHousehold?.village || 'Kondapur',
+        reason: p.reason || action.title,
+        category: p.category || 'Emergency',
+        priority: 'high',
+        status: isOnline ? 'pending' : 'queued',
+        destination: p.destination || 'District Hospital (108 Ambulance)',
+        createdAt: new Date().toISOString().slice(0, 10),
+        summary: p.smsDraft,
+      });
+    }
+    setExecutedActions((prev) => ({ ...prev, [action.id]: true }));
+  };
 
   useEffect(() => {
     const prefill = params.prefill?.trim();
@@ -159,7 +226,15 @@ export default function AssistantScreen() {
     });
     setIsLoading(true);
     try {
-      const res = await askProtocolAssistant(trimmed, language, isOnline, voiceLanguage);
+      const res = agentMode
+        ? await runClinicalAgentApi({
+            question: trimmed,
+            language,
+            voiceLanguage,
+            householdId: contextHouseholdId,
+            memberName: contextMemberName,
+          })
+        : await askProtocolAssistant(trimmed, language, isOnline, voiceLanguage);
       if (isOnline && res.mode?.startsWith('on-device')) {
         markBackendUnreachable();
       }
@@ -174,6 +249,8 @@ export default function AssistantScreen() {
       const resolvedLang: LangCode =
         res.replyLanguage ??
         (hasHindiScript(res.answer) ? 'hi' : hasTeluguScript(res.answer) ? 'te' : 'en');
+      const agentRes: AgentRunApiResponse | null =
+        'steps' in res ? (res as AgentRunApiResponse) : null;
 
       addChatMessage({
         id: assistantMsgId,
@@ -189,6 +266,10 @@ export default function AssistantScreen() {
         smsDraft: res.smsDraft ?? undefined,
         latencyMs: res.latencyMs,
         mode: res.mode,
+        agentSteps: agentRes?.steps,
+        proposedActions: agentRes?.proposedActions,
+        householdContextSummary: agentRes?.householdContext?.summary,
+        vitalFlags: agentRes?.vitalFlags,
         timestamp: nowTimeLabel(),
       });
 
@@ -296,6 +377,24 @@ export default function AssistantScreen() {
           </Text>
         </View>
         <TouchableOpacity
+          onPress={() => setAgentMode((v) => !v)}
+          style={[styles.agentToggleBtn, agentMode && styles.agentToggleBtnActive]}
+          activeOpacity={0.8}
+        >
+          <Cpu size={14} color={agentMode ? '#FFFFFF' : palette.primary} strokeWidth={2.2} />
+          <Text style={[styles.agentToggleText, agentMode && { color: '#FFFFFF' }]}>
+            {agentMode ? 'Agent On' : 'Basic QA'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setShowLibrary(true)}
+          style={styles.clearBtn}
+          activeOpacity={0.8}
+          accessibilityLabel="Open offline protocol library"
+        >
+          <BookOpen size={17} color={palette.primary} strokeWidth={2} />
+        </TouchableOpacity>
+        <TouchableOpacity
           onPress={() => {
             clearChat();
             setMsgViewLang({});
@@ -308,6 +407,25 @@ export default function AssistantScreen() {
           <Trash2 size={18} color={palette.textTertiary} strokeWidth={2} />
         </TouchableOpacity>
       </View>
+
+      {activeHousehold && (
+        <View style={styles.contextBanner}>
+          <Home size={13} color={palette.primaryDark} strokeWidth={2.2} />
+          <Text style={styles.contextBannerText} numberOfLines={1}>
+            Context: {activeHousehold.familyName}
+            {contextMemberName ? ` · ${contextMemberName}` : ''} ({activeHousehold.village})
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              setContextHouseholdId(undefined);
+              setContextMemberName(undefined);
+            }}
+            hitSlop={8}
+          >
+            <X size={14} color={palette.primaryDark} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={styles.voiceBar}>
         <View style={styles.voiceBarLeft}>
@@ -551,6 +669,80 @@ export default function AssistantScreen() {
                     </View>
                   )}
 
+                  {m.vitalFlags && m.vitalFlags.length > 0 && (
+                    <View style={styles.vitalFlagBox}>
+                      {m.vitalFlags.map((flag, i) => (
+                        <Text key={i} style={styles.vitalFlagText}>
+                          • {flag}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+
+                  {m.agentSteps && m.agentSteps.length > 0 && (
+                    <View style={styles.traceBox}>
+                      <TouchableOpacity
+                        style={styles.traceHeader}
+                        activeOpacity={0.8}
+                        onPress={() =>
+                          setExpandedTraces((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle agent tool trace"
+                      >
+                        <Cpu size={12} color={palette.primaryDark} strokeWidth={2.2} />
+                        <Text style={styles.traceTitle}>
+                          {expandedTraces[m.id] ? '▾' : '▸'} Verified via {m.agentSteps.length} clinical
+                          tools{m.latencyMs ? ` · ${m.latencyMs}ms` : ''}
+                        </Text>
+                      </TouchableOpacity>
+                      {expandedTraces[m.id] &&
+                        m.agentSteps.map((step, idx) => (
+                          <View key={`${step.tool}-${idx}`} style={styles.traceRow}>
+                            <Text style={styles.traceTool}>{step.tool}</Text>
+                            <Text style={styles.traceSummary} numberOfLines={2}>
+                              {step.summary}
+                            </Text>
+                          </View>
+                        ))}
+                    </View>
+                  )}
+
+                  {m.proposedActions && m.proposedActions.length > 0 && (
+                    <View style={styles.actionsBox}>
+                      <Text style={styles.actionsHeading}>Proposed Actions (Confirm to Execute)</Text>
+                      {m.proposedActions.map((act) => {
+                        const done = Boolean(executedActions[act.id]);
+                        return (
+                          <View key={act.id} style={styles.actionCard}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.actionTitle}>{act.title}</Text>
+                              <Text style={styles.actionDesc}>{act.description}</Text>
+                            </View>
+                            <TouchableOpacity
+                              style={[styles.confirmActionBtn, done && styles.confirmActionBtnDone]}
+                              disabled={done}
+                              activeOpacity={0.85}
+                              onPress={() => confirmProposedAction(act)}
+                            >
+                              {done ? (
+                                <CheckCircle2 size={13} color="#15803D" strokeWidth={2.2} />
+                              ) : null}
+                              <Text
+                                style={[
+                                  styles.confirmActionText,
+                                  done && { color: '#15803D' },
+                                ]}
+                              >
+                                {done ? 'Confirmed' : 'Confirm'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+
                   {((m.citedSectionIds && m.citedSectionIds.length > 0) ||
                     (m.citations && m.citations.length > 0)) && (
                     <View style={styles.citations}>
@@ -698,6 +890,12 @@ export default function AssistantScreen() {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+
+      <ProtocolLibraryModal
+        visible={showLibrary}
+        onClose={() => setShowLibrary(false)}
+        onAskAbout={(q) => void send(q)}
+      />
     </SafeAreaView>
   );
 }
@@ -706,30 +904,32 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 12,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingVertical: 12,
     backgroundColor: palette.surface,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
   headerIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  headerSubtitle: { fontSize: 11, fontFamily: 'Inter-SemiBold', color: '#B45309', marginTop: 1 },
+  headerTitle: { fontSize: 17, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary, letterSpacing: -0.2 },
+  headerSubtitle: { fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', color: palette.textSecondary, marginTop: 1 },
   clearBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.background,
+    borderWidth: 1,
+    borderColor: palette.border,
   },
   voiceBar: {
     flexDirection: 'row',
@@ -738,8 +938,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.xs,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 8,
-    backgroundColor: '#F4FAF6',
+    paddingVertical: 6,
+    backgroundColor: palette.surfaceMuted,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
@@ -751,7 +951,7 @@ const styles = StyleSheet.create({
   },
   voiceBarLabel: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
   },
   voicePills: {
@@ -773,7 +973,7 @@ const styles = StyleSheet.create({
   },
   voicePillText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
   },
   voicePillTextActive: {
@@ -791,12 +991,12 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   autoReadBtnActive: {
-    backgroundColor: '#DCFCE7',
-    borderColor: '#86EFAC',
+    backgroundColor: '#EDE9FE',
+    borderColor: '#C4B5FD',
   },
   autoReadText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textTertiary,
   },
   autoReadTextActive: {
@@ -808,15 +1008,15 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 18,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.xs,
   },
-  welcomeTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
+  welcomeTitle: { fontSize: 17, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary },
   welcomeText: {
     fontSize: 13,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textTertiary,
     textAlign: 'center',
     lineHeight: 20,
@@ -831,7 +1031,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     maxWidth: '80%',
   },
-  userText: { color: '#FFFFFF', fontSize: 14, fontFamily: 'Inter-Regular', lineHeight: 20 },
+  userText: { color: '#FFFFFF', fontSize: 14, fontFamily: 'PlusJakartaSans-Regular', lineHeight: 20 },
   avatarUser: {
     width: 30,
     height: 30,
@@ -863,11 +1063,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  loadingText: { fontSize: 13, fontFamily: 'Inter-Medium', color: palette.textSecondary },
+  loadingText: { fontSize: 13, fontFamily: 'PlusJakartaSans-Medium', color: palette.textSecondary },
   alertBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  escBannerTitle: { fontSize: 12, fontFamily: 'Inter-Bold', color: '#DC2626', flex: 1 },
-  refusalBannerTitle: { fontSize: 12, fontFamily: 'Inter-Bold', color: '#B45309', flex: 1 },
-  botText: { color: palette.textPrimary, fontSize: 14, fontFamily: 'Inter-Regular', lineHeight: 21 },
+  escBannerTitle: { fontSize: 12, fontFamily: 'PlusJakartaSans-Bold', color: '#DC2626', flex: 1 },
+  refusalBannerTitle: { fontSize: 12, fontFamily: 'PlusJakartaSans-Bold', color: '#B45309', flex: 1 },
+  botText: { color: palette.textPrimary, fontSize: 14, fontFamily: 'PlusJakartaSans-Regular', lineHeight: 21 },
   bubbleVoiceRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -877,7 +1077,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#EEF2F0',
+    borderTopColor: '#EDE9F6',
   },
   listenBtn: {
     flexDirection: 'row',
@@ -886,9 +1086,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#DDD6FE',
   },
   listenBtnActive: {
     backgroundColor: palette.primaryDark,
@@ -896,7 +1096,7 @@ const styles = StyleSheet.create({
   },
   listenBtnText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primaryDark,
   },
   listenBtnTextActive: {
@@ -916,7 +1116,7 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   msgLangBtnActive: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     borderColor: palette.primary,
   },
   msgLangBtnSpeaking: {
@@ -925,14 +1125,14 @@ const styles = StyleSheet.create({
   },
   msgLangText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
   },
   msgLangTextActive: {
     color: palette.primaryDark,
   },
   smsBox: { marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: '#FEE2E2' },
-  smsText: { fontSize: 11, fontFamily: 'Inter-SemiBold', color: '#991B1B' },
+  smsText: { fontSize: 11, fontFamily: 'PlusJakartaSans-SemiBold', color: '#991B1B' },
   escalateActionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -950,7 +1150,7 @@ const styles = StyleSheet.create({
   },
   escalateEmergencyText: {
     fontSize: 11,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#FFFFFF',
   },
   escalateReferralBtn: {
@@ -966,12 +1166,12 @@ const styles = StyleSheet.create({
   },
   escalateReferralText: {
     fontSize: 11,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#991B1B',
   },
   citations: {
     marginTop: spacing.sm,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     borderRadius: radius.sm,
     padding: spacing.sm,
     gap: spacing.xs,
@@ -979,7 +1179,7 @@ const styles = StyleSheet.create({
   citationsHeader: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   citationsTitle: {
     fontSize: 11,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: palette.primary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -991,15 +1191,15 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   sectionBadge: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#EDE9FE',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
   sectionBadgeText: {
     fontSize: 11,
-    fontFamily: 'Inter-Bold',
-    color: '#166534',
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: '#5B21B6',
   },
   citationCard: {
     backgroundColor: palette.surface,
@@ -1009,11 +1209,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.border,
   },
-  citationTitle: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  citationMeta: { fontSize: 11, fontFamily: 'Inter-Regular', color: palette.textTertiary, marginTop: 1 },
+  citationTitle: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary },
+  citationMeta: { fontSize: 11, fontFamily: 'PlusJakartaSans-Regular', color: palette.textTertiary, marginTop: 1 },
   timestamp: {
     fontSize: 10,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textTertiary,
     marginTop: spacing.xs,
     alignSelf: 'flex-end',
@@ -1032,12 +1232,12 @@ const styles = StyleSheet.create({
   voiceNoticeText: {
     flex: 1,
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: '#92400E',
   },
   reconnectLink: {
     fontSize: 12,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#92400E',
     textDecorationLine: 'underline',
   },
@@ -1051,25 +1251,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: palette.surface,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: palette.border,
   },
   suggestionTag: {
     fontSize: 10,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: palette.primaryDark,
   },
-  suggestionText: { fontSize: 12, fontFamily: 'Inter-Medium', color: palette.primary },
+  suggestionText: { fontSize: 12, fontFamily: 'PlusJakartaSans-Medium', color: palette.textPrimary },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 8,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: 10,
     backgroundColor: palette.surface,
     borderTopWidth: 1,
     borderTopColor: palette.border,
@@ -1077,13 +1277,13 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     backgroundColor: palette.background,
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: palette.border,
-    paddingHorizontal: 16,
-    paddingVertical: Platform.OS === 'android' ? 10 : 12,
+    paddingHorizontal: 15,
+    paddingVertical: Platform.OS === 'android' ? 9 : 10,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
     maxHeight: 100,
   },
@@ -1102,5 +1302,142 @@ const styles = StyleSheet.create({
     backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  agentToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: palette.primarySoft,
+    borderWidth: 1,
+    borderColor: palette.borderStrong,
+  },
+  agentToggleBtnActive: {
+    backgroundColor: palette.primary,
+    borderColor: palette.primary,
+  },
+  agentToggleText: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.primaryDark,
+  },
+  contextBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 7,
+    backgroundColor: palette.primarySoft,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.borderStrong,
+  },
+  contextBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    color: palette.primaryDark,
+  },
+  vitalFlagBox: {
+    marginTop: 8,
+    backgroundColor: '#FEF2F2',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    padding: 8,
+    gap: 3,
+  },
+  vitalFlagText: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-SemiBold',
+    color: '#991B1B',
+  },
+  traceBox: {
+    marginTop: 10,
+    backgroundColor: palette.background,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: 8,
+    gap: 4,
+  },
+  traceHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 2,
+  },
+  traceTitle: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.primaryDark,
+  },
+  traceRow: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'flex-start',
+  },
+  traceTool: {
+    fontSize: 10,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.primary,
+    minWidth: 110,
+  },
+  traceSummary: {
+    flex: 1,
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-Regular',
+    color: palette.textSecondary,
+    lineHeight: 15,
+  },
+  actionsBox: {
+    marginTop: 10,
+    gap: 6,
+  },
+  actionsHeading: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.textPrimary,
+  },
+  actionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: palette.primarySoft,
+    borderWidth: 1,
+    borderColor: palette.borderStrong,
+    borderRadius: radius.sm,
+    padding: 9,
+  },
+  actionTitle: {
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: palette.primaryDark,
+  },
+  actionDesc: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-Regular',
+    color: palette.textSecondary,
+    marginTop: 2,
+  },
+  confirmActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: palette.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  confirmActionBtnDone: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  confirmActionText: {
+    fontSize: 11,
+    fontFamily: 'PlusJakartaSans-Bold',
+    color: '#FFFFFF',
   },
 });

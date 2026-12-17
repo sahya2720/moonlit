@@ -4,7 +4,20 @@ import {
   formatGroundedProtocolResponse,
   prepareProtocolQuery,
 } from '@/services/teluguProtocolSupport';
-import type { Household, LangCode, ProtocolRef, Referral, Visit, VoiceLangCode } from '@/types';
+import type {
+  AgentProposedAction,
+  AgentStep,
+  DailyBriefingResponse,
+  Household,
+  LangCode,
+  PhcAnalyticsResponse,
+  ProtocolLibraryItem,
+  ProtocolRef,
+  Referral,
+  Visit,
+  VisitVitals,
+  VoiceLangCode,
+} from '@/types';
 
 function resolveDefaultBaseUrl(): string {
   if (Platform.OS !== 'web') {
@@ -423,5 +436,167 @@ export async function checkBackendHealth(): Promise<boolean> {
     return data.status === 'ok';
   } catch {
     return false;
+  }
+}
+
+export interface AgentRunApiResponse extends AskApiResponse {
+  runId: string;
+  householdContext?: {
+    householdId: string;
+    familyName: string;
+    village: string;
+    highRisk: boolean;
+    memberName: string;
+    memberAge: number;
+    cohorts: string[];
+    summary: string;
+  } | null;
+  vitalFlags: string[];
+  steps: AgentStep[];
+  proposedActions: AgentProposedAction[];
+  llm?: { configured: boolean; provider: string; model: string };
+}
+
+export async function runClinicalAgentApi(params: {
+  question: string;
+  language?: LangCode;
+  voiceLanguage?: VoiceLangCode;
+  householdId?: string;
+  memberName?: string;
+  vitals?: VisitVitals;
+}): Promise<AgentRunApiResponse> {
+  const lang = params.language || 'en';
+  const prepared = prepareProtocolQuery(params.question, lang, params.voiceLanguage || 'auto');
+  try {
+    const data = await fetchWithTimeout<AgentRunApiResponse>(
+      `${API_BASE_URL}/api/agent/run`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: prepared.backendQuery,
+          language: lang,
+          householdId: params.householdId || null,
+          memberName: params.memberName || null,
+          vitals: params.vitals || null,
+        }),
+      },
+      7500
+    );
+    const localized = formatGroundedProtocolResponse(data, prepared);
+    return {
+      ...data,
+      ...localized,
+      steps: data.steps || [],
+      proposedActions: data.proposedActions || [],
+      vitalFlags: data.vitalFlags || [],
+    };
+  } catch {
+    const fallback = await askProtocolAssistant(params.question, lang, false, params.voiceLanguage || 'auto');
+    return {
+      ...fallback,
+      runId: `OFFLINE-${Date.now()}`,
+      vitalFlags: [],
+      steps: [
+        {
+          tool: 'check_danger_signs',
+          status: fallback.escalated ? 'escalated' : 'clear',
+          summary: fallback.escalated
+            ? 'Offline deterministic danger-sign rule triggered.'
+            : 'No offline emergency danger signs matched.',
+          latencyMs: fallback.latencyMs,
+        },
+        {
+          tool: 'search_protocols',
+          status: fallback.refused ? 'refused' : 'offline',
+          summary: 'Answered via on-device fallback while backend is unreachable.',
+          latencyMs: 1,
+        },
+      ],
+      proposedActions: fallback.escalated
+        ? [
+            {
+              id: `ACT-OFF-${Date.now()}`,
+              type: 'create_referral',
+              title: 'Create Urgent Referral',
+              description: `Refer to ${fallback.destination || 'PHC / District Hospital'} with SMS fallback.`,
+              requiresConfirmation: true,
+              payload: {
+                patientName: params.memberName || 'Patient',
+                householdId: params.householdId || null,
+                village: 'Kondapur',
+                reason: params.question.slice(0, 60),
+                category: fallback.category || 'Emergency',
+                priority: 'high',
+                destination: fallback.destination || 'District Hospital (108 Ambulance)',
+                smsDraft: fallback.smsDraft || undefined,
+              },
+            },
+          ]
+        : [],
+    };
+  }
+}
+
+export async function fetchDailyBriefing(
+  village?: string,
+  language: LangCode = 'en'
+): Promise<DailyBriefingResponse | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (village) qs.set('village', village);
+    qs.set('language', language);
+    return await fetchWithTimeout<DailyBriefingResponse>(
+      `${API_BASE_URL}/api/agent/briefing?${qs.toString()}`,
+      {},
+      4000
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchProtocolLibrary(
+  q = '',
+  category = ''
+): Promise<{ total: number; categories: string[]; protocols: ProtocolLibraryItem[] } | null> {
+  try {
+    const qs = new URLSearchParams();
+    if (q) qs.set('q', q);
+    if (category) qs.set('category', category);
+    return await fetchWithTimeout<{
+      total: number;
+      categories: string[];
+      protocols: ProtocolLibraryItem[];
+    }>(`${API_BASE_URL}/api/protocols?${qs.toString()}`, {}, 4000);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveVisitLogToBackend(payload: {
+  id?: string;
+  householdId?: string;
+  memberName: string;
+  category: string;
+  vitals: VisitVitals;
+  notes?: string;
+}): Promise<{ dangerFlags: string[] } | null> {
+  try {
+    return await fetchWithTimeout<{ dangerFlags: string[] }>(`${API_BASE_URL}/api/visits/logs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPhcAnalytics(): Promise<PhcAnalyticsResponse | null> {
+  try {
+    return await fetchWithTimeout<PhcAnalyticsResponse>(`${API_BASE_URL}/api/analytics/phc`, {}, 4000);
+  } catch {
+    return null;
   }
 }

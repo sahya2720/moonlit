@@ -229,7 +229,7 @@ export default function EmergencyScreen() {
                 styles.triageOutcome,
                 triageResult.escalated
                   ? { backgroundColor: '#FEE2E2', borderColor: '#DC2626' }
-                  : { backgroundColor: '#F0F7F3', borderColor: palette.border },
+                  : { backgroundColor: '#F6F4FA', borderColor: palette.border },
               ]}
             >
               <Text
@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
   },
   callBtnPrimaryText: {
     fontSize: 13,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#FFFFFF',
   },
   callBtnSecondary: {
@@ -503,7 +503,7 @@ const styles = StyleSheet.create({
   },
   callBtnSecondaryText: {
     fontSize: 13,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#991B1B',
   },
   warningBanner: {
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
   warningText: {
     flex: 1,
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: '#991B1B',
     lineHeight: 18,
   },
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
   },
   triageTitle: {
     fontSize: 13,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#991B1B',
   },
   triageInputRow: {
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
   },
   checkGateText: {
     fontSize: 12,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#FFFFFF',
   },
   triageOutcome: {
@@ -566,17 +566,17 @@ const styles = StyleSheet.create({
   },
   triageOutcomeTitle: {
     fontSize: 12,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
   },
   triageOutcomeBody: {
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
     lineHeight: 17,
   },
   triageSms: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#991B1B',
   },
   firstAidCard: {
@@ -588,19 +588,19 @@ const styles = StyleSheet.create({
   },
   firstAidTitle: {
     fontSize: 12,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#92400E',
     marginBottom: 2,
   },
   firstAidItem: {
     fontSize: 11,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: '#78350F',
     lineHeight: 17,
   },
   sectionLabel: {
     fontSize: 11,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#B91C1C',
     letterSpacing: 0.8,
     marginBottom: spacing.sm,
@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
   },
   escBadgeText: {
     fontSize: 10,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#FFFFFF',
   },
   transportBadge: {
@@ -640,13 +640,13 @@ const styles = StyleSheet.create({
   },
   transportBadgeText: {
     fontSize: 10,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#92400E',
   },
-  categoryTitle: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: '#991B1B' },
+  categoryTitle: { fontSize: 15, fontFamily: 'PlusJakartaSans-SemiBold', color: '#991B1B' },
   categoryDesc: {
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textSecondary,
     marginTop: 2,
     lineHeight: 17,
@@ -664,7 +664,7 @@ const styles = StyleSheet.create({
   signChipSelected: {
     backgroundColor: '#DC2626',
   },
-  signChipText: { fontSize: 11, fontFamily: 'Inter-Medium', color: '#B91C1C' },
+  signChipText: { fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', color: '#B91C1C' },
   actionBox: {
     flexDirection: 'row',
     gap: spacing.xs,
@@ -677,22 +677,22 @@ const styles = StyleSheet.create({
   actionText: {
     flex: 1,
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: '#7F1D1D',
     lineHeight: 18,
   },
   destinationRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
-  destinationText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#DC2626', flex: 1 },
+  destinationText: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', color: '#DC2626', flex: 1 },
   referralForm: {
     marginTop: spacing.md,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     borderRadius: radius.sm,
     padding: spacing.sm,
     gap: spacing.xs,
   },
   formHint: {
     fontSize: 11,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.primaryDark,
   },
   memberChipsRow: {
@@ -700,8 +700,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 4,
   },
-  formLabel: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, marginTop: 4 },
-  formError: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#B91C1C' },
+  formLabel: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary, marginTop: 4 },
+  formError: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', color: '#B91C1C' },
   input: {
     backgroundColor: palette.surface,
     borderWidth: 1,
@@ -710,7 +710,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
   },
   cardActionsRow: {
@@ -728,20 +728,20 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 10,
   },
-  secondaryBtnText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: '#B91C1C' },
+  secondaryBtnText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: '#B91C1C' },
   askAssistBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   askAssistText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primaryDark,
   },
   createdBanner: {
@@ -753,5 +753,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     marginBottom: spacing.md,
   },
-  createdText: { color: '#FFFFFF', fontSize: 12, fontFamily: 'Inter-SemiBold', flex: 1 },
+  createdText: { color: '#FFFFFF', fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', flex: 1 },
 });

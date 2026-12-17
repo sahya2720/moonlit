@@ -1,6 +1,4 @@
 import {
-  AreaScopeToggle,
-  BackButtonRow,
   BackendStatusBanner,
   Card,
   Chip,
@@ -23,12 +21,14 @@ import {
   Copy,
   ExternalLink,
   Home,
+  MessageSquare,
   Plus,
   QrCode,
   Route,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -255,23 +255,20 @@ export default function ReferralsScreen() {
         title={t('referralManagement', language)}
         subtitle={
           areaScope === 'my_villages'
-            ? `${scopedReferrals.length} referrals in ${activeAsha.villages.join(', ')} (${referrals.length} block total)`
-            : `All Chandrapuri facility referrals (${referrals.length} total)`
+            ? `${scopedReferrals.length} referrals in ${activeAsha.villages.join(', ')}`
+            : `${referrals.length} referrals across Chandrapuri`
         }
-        icon={<Route size={22} color="#FFFFFF" strokeWidth={2} />}
+        icon={<Route size={19} color="#FFFFFF" strokeWidth={2} />}
+        right={
+          <TouchableOpacity style={styles.newBtn} onPress={openCreateModal} activeOpacity={0.85}>
+            <Plus size={14} color="#FFFFFF" strokeWidth={2.5} />
+            <Text style={styles.newBtnText}>New</Text>
+          </TouchableOpacity>
+        }
       />
-      <BackButtonRow label="Back" fallback="/(tabs)/profile" />
       <BackendStatusBanner />
 
-      <View style={styles.scopeBar}>
-        <AreaScopeToggle />
-        <TouchableOpacity style={styles.newBtn} onPress={openCreateModal} activeOpacity={0.85}>
-          <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
-          <Text style={styles.newBtnText}>New Referral</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.filterRow}>
+      <View style={[styles.filterRow, { marginTop: spacing.md }]}>
         {FILTERS.map((f) => {
           const cnt = f === 'Pending' ? counts.pending : f === 'Completed' ? counts.completed : counts.queued;
           return (
@@ -312,7 +309,7 @@ export default function ReferralsScreen() {
               )}
               {r.status === 'completed' && (
                 <View style={styles.doneBadge}>
-                  <CheckCircle2 size={11} color="#166534" strokeWidth={2.5} />
+                  <CheckCircle2 size={11} color="#5B21B6" strokeWidth={2.5} />
                   <Text style={styles.doneText}>COMPLETED</Text>
                 </View>
               )}
@@ -360,7 +357,20 @@ export default function ReferralsScreen() {
                 activeOpacity={0.85}
               >
                 <ClipboardCheck size={15} color={palette.primary} strokeWidth={2} />
-                <Text style={styles.summaryBtnText}>Referral Summary</Text>
+                <Text style={styles.summaryBtnText}>Summary</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.familyBtn}
+                onPress={() => {
+                  const smsBody = r.summary || buildSummary(r);
+                  void Linking.openURL(`sms:?body=${encodeURIComponent(smsBody)}`).catch(() => {
+                    setSummaryFor(r.id);
+                  });
+                }}
+                activeOpacity={0.85}
+              >
+                <MessageSquare size={14} color={palette.primaryDark} strokeWidth={2} />
+                <Text style={styles.familyBtnText}>SMS</Text>
               </TouchableOpacity>
               {r.householdId ? (
                 <TouchableOpacity
@@ -594,7 +604,7 @@ const styles = StyleSheet.create({
   },
   newBtnText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#FFFFFF',
   },
   filterRow: {
@@ -613,16 +623,16 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radius.sm,
   },
-  queueText: { flex: 1, fontSize: 12, fontFamily: 'Inter-Medium', color: '#B45309', lineHeight: 17 },
+  queueText: { flex: 1, fontSize: 12, fontFamily: 'PlusJakartaSans-Medium', color: '#B45309', lineHeight: 17 },
   list: { padding: spacing.lg, paddingTop: spacing.sm },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.xs },
   idBadge: {
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
   },
-  idText: { fontSize: 11, fontFamily: 'Inter-Bold', color: palette.primary },
+  idText: { fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', color: palette.primary },
   queuedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -632,35 +642,35 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 6,
   },
-  queuedText: { fontSize: 9, fontFamily: 'Inter-Bold', color: '#B45309' },
+  queuedText: { fontSize: 9, fontFamily: 'PlusJakartaSans-Bold', color: '#B45309' },
   doneBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#EDE9FE',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
   },
-  doneText: { fontSize: 9, fontFamily: 'Inter-Bold', color: '#166534' },
-  patientName: { fontSize: 16, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, marginTop: 2 },
-  reason: { fontSize: 13, fontFamily: 'Inter-Regular', color: palette.textSecondary, lineHeight: 19, marginTop: 2 },
+  doneText: { fontSize: 9, fontFamily: 'PlusJakartaSans-Bold', color: '#5B21B6' },
+  patientName: { fontSize: 16, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary, marginTop: 2 },
+  reason: { fontSize: 13, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary, lineHeight: 19, marginTop: 2 },
   destRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
-  destText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.primary, flex: 1 },
-  meta: { fontSize: 11, fontFamily: 'Inter-Medium', color: palette.textTertiary, marginTop: 3 },
+  destText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primary, flex: 1 },
+  meta: { fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', color: palette.textTertiary, marginTop: 3 },
   smsPreview: {
     fontSize: 11,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.primaryDark,
     marginTop: 4,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   copyNote: {
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: '#B45309',
     textAlign: 'center',
     marginTop: spacing.xs,
@@ -676,18 +686,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 10,
   },
-  summaryBtnText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  summaryBtnText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primary },
   familyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  familyBtnText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.primaryDark },
+  familyBtnText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primaryDark },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(20, 40, 32, 0.55)',
@@ -706,10 +716,10 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     alignSelf: 'center',
   },
-  modalTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, marginBottom: spacing.sm },
+  modalTitle: { fontSize: 17, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary, marginBottom: spacing.sm },
   fieldLabel: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
     marginTop: spacing.sm,
   },
@@ -722,12 +732,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 9,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textPrimary,
   },
   formError: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#B91C1C',
     marginTop: spacing.xs,
   },
@@ -746,18 +756,18 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
     padding: spacing.sm,
   },
-  summaryText: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textPrimary, lineHeight: 19 },
+  summaryText: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: palette.textPrimary, lineHeight: 19 },
   qrPlaceholder: {
     alignItems: 'center',
     gap: spacing.xs,
     paddingVertical: spacing.md,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     borderRadius: radius.sm,
     marginTop: spacing.sm,
   },
   qrText: {
     fontSize: 11,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.textTertiary,
     textAlign: 'center',
     paddingHorizontal: spacing.lg,
@@ -769,11 +779,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     borderRadius: 10,
     paddingVertical: 12,
   },
-  copyBtnText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  copyBtnText: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primary },
   modalClose: { alignItems: 'center', paddingVertical: 12 },
-  modalCloseText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textTertiary },
+  modalCloseText: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textTertiary },
 });

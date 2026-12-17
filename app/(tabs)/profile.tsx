@@ -1,3 +1,6 @@
+import { ListGroup, ListRow } from '@/components/CalmPrimitives';
+import { PhcAnalyticsCard } from '@/components/PhcAnalyticsCard';
+import { ProtocolLibraryModal } from '@/components/ProtocolLibraryModal';
 import { AreaScopeToggle, BackendStatusBanner, Card, PrimaryButton, SectionTitle } from '@/components/ui';
 import { languageNames, t, type LangCode } from '@/data/i18n';
 import { API_BASE_URL } from '@/services/api';
@@ -74,6 +77,7 @@ export default function ProfileScreen() {
   } = useAppStore();
 
   const [showWorkerPicker, setShowWorkerPicker] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<{
@@ -186,7 +190,7 @@ export default function ProfileScreen() {
         <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowBetween}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: isOnline ? '#E7F3EC' : '#FEF3C7' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: isOnline ? '#F3EEFF' : '#FEF3C7' }]}>
                 {isOnline ? (
                   <Wifi size={18} color={palette.primary} strokeWidth={2} />
                 ) : (
@@ -209,7 +213,7 @@ export default function ProfileScreen() {
           </View>
           <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: '#F3EEFF' }]}>
                 <CloudUpload size={18} color={palette.primary} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
@@ -259,6 +263,42 @@ export default function ProfileScreen() {
           )}
         </Card>
 
+        <PhcAnalyticsCard />
+
+        <View style={styles.sectionWrap}>
+          <SectionTitle>Field Tools</SectionTitle>
+        </View>
+        <View style={{ marginHorizontal: spacing.lg }}>
+          <ListGroup>
+            <ListRow
+              title="Offline NHM / WHO Protocol Library"
+              subtitle="Browse all 107 clinical protocol sections offline"
+              badge="107 docs"
+              badgeTone="brand"
+              onPress={() => setShowLibrary(true)}
+            />
+            <ListRow
+              title="Full Visit Planner"
+              subtitle="Search and filter all 346 VIS schedule items"
+              onPress={() => router.push('/(tabs)/visits')}
+            />
+            <ListRow
+              title="Full-Screen Protocol Assistant"
+              subtitle="Voice input, multilingual read-aloud & Agent mode"
+              isLast
+              onPress={() => router.push('/(tabs)/assistant')}
+            />
+          </ListGroup>
+        </View>
+
+        <ProtocolLibraryModal
+          visible={showLibrary}
+          onClose={() => setShowLibrary(false)}
+          onAskAbout={(q) =>
+            router.push({ pathname: '/(tabs)/assistant', params: { prefill: q } })
+          }
+        />
+
         <View style={styles.sectionWrap}>
           <SectionTitle>{t('languageTitle', language)}</SectionTitle>
         </View>
@@ -294,7 +334,7 @@ export default function ProfileScreen() {
         <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowBetween}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: '#F3EEFF' }]}>
                 <Mic size={18} color={palette.primary} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
@@ -311,7 +351,7 @@ export default function ProfileScreen() {
           </View>
           <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: '#F3EEFF' }]}>
                 <Bot size={18} color={palette.primary} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
@@ -408,7 +448,7 @@ export default function ProfileScreen() {
         </View>
         <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowStart}>
-            <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+            <View style={[styles.rowIcon, { backgroundColor: '#F3EEFF' }]}>
               <Database size={18} color={palette.primary} strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
@@ -420,8 +460,8 @@ export default function ProfileScreen() {
             </View>
           </View>
           <View style={[styles.rowStart, { marginTop: spacing.md }]}>
-            <View style={[styles.rowIcon, { backgroundColor: '#F0F7F3' }]}>
-              <Cloud size={18} color="#0F766E" strokeWidth={2} />
+            <View style={[styles.rowIcon, { backgroundColor: '#F6F4FA' }]}>
+              <Cloud size={18} color="#7C3AED" strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle}>
@@ -531,27 +571,27 @@ const styles = StyleSheet.create({
   profileHeader: {
     backgroundColor: palette.primary,
     alignItems: 'center',
-    paddingTop: spacing.xl,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.lg,
     paddingHorizontal: spacing.lg,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: 'rgba(255,255,255,0.2)',
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.6)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: 26, fontFamily: 'Inter-Bold', color: '#FFFFFF' },
-  name: { fontSize: 20, fontFamily: 'Inter-Bold', color: '#FFFFFF', marginTop: spacing.sm },
-  role: { fontSize: 13, fontFamily: 'Inter-Medium', color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  avatarText: { fontSize: 22, fontFamily: 'PlusJakartaSans-Bold', color: '#FFFFFF' },
+  name: { fontSize: 20, fontFamily: 'PlusJakartaSans-Bold', color: '#FFFFFF', marginTop: spacing.sm },
+  role: { fontSize: 13, fontFamily: 'PlusJakartaSans-Medium', color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  location: { fontSize: 12, fontFamily: 'Inter-Regular', color: 'rgba(255,255,255,0.85)' },
+  location: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: 'rgba(255,255,255,0.85)' },
   switchActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -567,7 +607,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  switchBtnText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
+  switchBtnText: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold', color: '#FFFFFF' },
   statsRow: {
     flexDirection: 'row',
     backgroundColor: 'rgba(255,255,255,0.14)',
@@ -578,8 +618,8 @@ const styles = StyleSheet.create({
   },
   stat: { flex: 1, alignItems: 'center' },
   statDivider: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
-  statNum: { fontSize: 18, fontFamily: 'Inter-Bold', color: '#FFFFFF' },
-  statLabel: { fontSize: 11, fontFamily: 'Inter-Medium', color: 'rgba(255,255,255,0.8)', marginTop: 1 },
+  statNum: { fontSize: 18, fontFamily: 'PlusJakartaSans-Bold', color: '#FFFFFF' },
+  statLabel: { fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', color: 'rgba(255,255,255,0.8)', marginTop: 1 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   rowStart: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
   rowIcon: {
@@ -589,17 +629,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowTitle: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
+  rowTitle: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary },
   rowHint: {
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textTertiary,
     lineHeight: 17,
     marginTop: 1,
   },
   syncWarning: {
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: '#B45309',
     marginTop: spacing.sm,
     textAlign: 'center',
@@ -608,7 +648,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
     paddingHorizontal: spacing.sm,
     paddingVertical: 7,
     borderRadius: 8,
@@ -617,7 +657,7 @@ const styles = StyleSheet.create({
   syncSuccessText: {
     flex: 1,
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primaryDark,
   },
   syncBtnRow: {
@@ -630,13 +670,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: radius.sm,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#DDD6FE',
   },
   refreshBtnText: {
     fontSize: 13,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primaryDark,
   },
   resetDivider: {
@@ -655,7 +695,7 @@ const styles = StyleSheet.create({
   },
   resetTriggerText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#B91C1C',
   },
   confirmBox: {
@@ -666,7 +706,7 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: '#991B1B',
     lineHeight: 17,
   },
@@ -685,7 +725,7 @@ const styles = StyleSheet.create({
   },
   confirmCancelText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
   },
   confirmDangerBtn: {
@@ -696,7 +736,7 @@ const styles = StyleSheet.create({
   },
   confirmDangerText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#FFFFFF',
   },
   languageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
@@ -710,7 +750,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: palette.background,
   },
-  languageBtnActive: { borderColor: palette.primary, backgroundColor: '#E7F3EC' },
+  languageBtnActive: { borderColor: palette.primary, backgroundColor: '#F3EEFF' },
   voiceOptionBtn: {
     flex: 1,
     paddingVertical: 9,
@@ -733,9 +773,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#DDD6FE',
   },
   voiceTestBtnActive: {
     backgroundColor: palette.primary,
@@ -743,10 +783,10 @@ const styles = StyleSheet.create({
   },
   voiceTestText: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.primaryDark,
   },
-  languageText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.textSecondary },
+  languageText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textSecondary },
   languageTextActive: { color: palette.primary },
   linkRow: {
     flexDirection: 'row',
@@ -759,10 +799,10 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: radius.md,
   },
-  linkText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  linkText: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primary },
   version: {
     fontSize: 11,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textTertiary,
     textAlign: 'center',
     marginTop: spacing.lg,
@@ -783,7 +823,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
   },
-  modalTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
+  modalTitle: { fontSize: 17, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary },
   workerOption: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -795,10 +835,10 @@ const styles = StyleSheet.create({
   },
   workerOptionActive: {
     borderColor: palette.primary,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#F3EEFF',
   },
-  workerName: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
-  workerVillages: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textSecondary, marginTop: 2 },
+  workerName: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary },
+  workerVillages: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary, marginTop: 2 },
   modalClose: { alignItems: 'center', paddingTop: spacing.md },
-  modalCloseText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textTertiary },
+  modalCloseText: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textTertiary },
 });

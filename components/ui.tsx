@@ -2,7 +2,6 @@ import { useAppStore } from '@/store/appStore';
 import { palette, radius, shadow, spacing } from '@/theme';
 import type { Household } from '@/types';
 import { type Href, router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   AlertCircle,
   ArrowLeft,
@@ -28,13 +27,13 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 const priorityColors: Record<string, string> = {
   high: '#DC2626',
   medium: '#B45309',
-  low: '#0F766E',
+  low: '#7C3AED',
 };
 
 const priorityBg: Record<string, string> = {
   high: '#FEE2E2',
   medium: '#FEF3C7',
-  low: '#CCFBF1',
+  low: '#EDE9FE',
 };
 
 export function PriorityBadge({ priority }: { priority: string }) {
@@ -72,7 +71,10 @@ export function Chip({
       style={[
         styles.chip,
         active
-          ? { backgroundColor: tone === 'red' ? palette.error : palette.primary }
+          ? {
+              backgroundColor: tone === 'red' ? palette.error : palette.primary,
+              borderColor: tone === 'red' ? palette.error : palette.primary,
+            }
           : { backgroundColor: palette.surface },
       ]}
       activeOpacity={0.8}
@@ -98,16 +100,19 @@ export function PrimaryButton({
   style?: object;
 }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={[style]} disabled={!onPress}>
-      <LinearGradient
-        colors={danger ? ['#DC2626', '#B91C1C'] : ['#1E7F66', '#14523F']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={small ? styles.btnSmall : styles.btn}
-      >
-        {icon}
-        <Text style={small ? styles.btnSmallText : styles.btnText}>{label}</Text>
-      </LinearGradient>
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={[
+        small ? styles.btnSmall : styles.btn,
+        { backgroundColor: danger ? palette.error : palette.primary },
+        !onPress && { opacity: 0.55 },
+        style,
+      ]}
+      disabled={!onPress}
+    >
+      {icon}
+      <Text style={small ? styles.btnSmallText : styles.btnText}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -133,23 +138,27 @@ export function StatCard({
   icon: React.ReactNode;
   tone: 'green' | 'red' | 'amber' | 'teal';
 }) {
-  const bg = {
-    green: '#E7F3EC',
+  const iconBg = {
+    green: '#F3EEFF',
     red: '#FEE2E2',
     amber: '#FEF3C7',
-    teal: '#CCFBF1',
+    teal: '#EDE9FE',
   }[tone];
   const fg = {
-    green: palette.primary,
+    green: palette.primaryDark,
     red: '#DC2626',
     amber: '#B45309',
-    teal: '#0F766E',
+    teal: '#7C3AED',
   }[tone];
   return (
-    <View style={[styles.statCard, { backgroundColor: bg }]}>
-      <View style={styles.statIcon}>{icon}</View>
-      <Text style={[styles.statValue, { color: fg }]}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={styles.statCard}>
+      <View style={styles.statTopRow}>
+        <View style={[styles.statIconWrap, { backgroundColor: iconBg }]}>{icon}</View>
+        <Text style={[styles.statValue, { color: fg }]}>{value}</Text>
+      </View>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -160,70 +169,52 @@ export function HouseholdCard({ h, onPress }: { h: Household; onPress: () => voi
   const ncdCount = h.members.filter((m) => (m.chronicDiseases?.length ?? 0) > 0).length;
   const displayName = h.headName ? `${h.headName} Family` : `${h.familyName} Family`;
 
+  const cohortSummary = [
+    `${h.members.length} members`,
+    pregnantCount > 0 ? `${pregnantCount} Pregnant` : null,
+    childCount > 0 ? `${childCount} Child` : null,
+    ncdCount > 0 ? `${ncdCount} NCD` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85}>
+    <TouchableOpacity onPress={onPress} activeOpacity={0.82}>
       <Card style={styles.householdCard}>
         <View style={styles.householdRow}>
-          <View style={styles.householdIcon}>
-            <House size={20} color={palette.primary} />
+          <View style={[styles.householdIcon, h.highRisk && { backgroundColor: '#FEF2F2' }]}>
+            <House size={18} color={h.highRisk ? palette.error : palette.primary} />
           </View>
           <View style={{ flex: 1 }}>
             <View style={styles.householdTitleRow}>
               <Text style={styles.householdName} numberOfLines={1}>
-                {displayName} · {h.houseNumber}
+                {displayName}
               </Text>
+              <Text style={styles.householdNum}>{h.houseNumber}</Text>
               {h.highRisk && (
                 <View style={styles.riskBadge}>
-                  <AlertCircle size={11} color={palette.error} />
+                  <AlertCircle size={10} color={palette.error} />
                   <Text style={styles.riskBadgeText}>HIGH RISK</Text>
                 </View>
               )}
             </View>
             <View style={styles.householdMetaRow}>
-              <MapPin size={13} color={palette.textTertiary} />
+              <MapPin size={12} color={palette.textTertiary} />
               <Text style={styles.householdMeta} numberOfLines={1}>
-                {h.village}, {h.block} · {h.id}
-                {h.lastVisit ? ` · Last ${h.lastVisit}` : ''}
+                {h.village} · {cohortSummary}
               </Text>
-            </View>
-            <View style={styles.cohortTagsRow}>
-              <View style={styles.cohortTag}>
-                <HeartPulse size={11} color={palette.textSecondary} />
-                <Text style={styles.cohortTagText}>{h.members.length} members</Text>
-              </View>
-              {pregnantCount > 0 ? (
-                <View style={[styles.cohortTag, { backgroundColor: '#FCE7F3' }]}>
-                  <Text style={[styles.cohortTagText, { color: '#9D174D' }]}>
-                    {pregnantCount} Pregnant
-                  </Text>
-                </View>
-              ) : null}
-              {childCount > 0 ? (
-                <View style={[styles.cohortTag, { backgroundColor: '#CCFBF1' }]}>
-                  <Text style={[styles.cohortTagText, { color: '#0F766E' }]}>
-                    {childCount} Child
-                  </Text>
-                </View>
-              ) : null}
-              {ncdCount > 0 ? (
-                <View style={[styles.cohortTag, { backgroundColor: '#FEF3C7' }]}>
-                  <Text style={[styles.cohortTagText, { color: '#92400E' }]}>
-                    {ncdCount} NCD
-                  </Text>
-                </View>
-              ) : null}
             </View>
             {h.pendingActivities.length > 0 && (
               <View style={styles.pendingRow}>
-                <Timer size={13} color="#B45309" />
+                <Timer size={12} color="#B45309" />
                 <Text style={styles.pendingText} numberOfLines={1}>
                   {h.pendingActivities[0]}
-                  {h.pendingActivities.length > 1 ? ` (+${h.pendingActivities.length - 1} more)` : ''}
+                  {h.pendingActivities.length > 1 ? ` (+${h.pendingActivities.length - 1})` : ''}
                 </Text>
               </View>
             )}
           </View>
-          <ChevronRight size={18} color={palette.textTertiary} />
+          <ChevronRight size={17} color={palette.textTertiary} />
         </View>
       </Card>
     </TouchableOpacity>
@@ -273,27 +264,33 @@ export function ScreenHeader({
   subtitle,
   icon,
   danger,
+  right,
 }: {
   title: string;
   subtitle?: string;
   icon?: React.ReactNode;
   danger?: boolean;
+  right?: React.ReactNode;
 }) {
   return (
-    <LinearGradient
-      colors={danger ? ['#DC2626', '#991B1B'] : ['#1E7F66', '#14523F']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.header}
-    >
+    <View style={[styles.header, danger && styles.headerDanger]}>
       <View style={styles.headerRow}>
-        <View style={styles.headerIcon}>{icon}</View>
+        {icon ? (
+          <View style={[styles.headerIcon, danger && styles.headerIconDanger]}>{icon}</View>
+        ) : null}
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>{title}</Text>
-          {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+          <Text style={[styles.headerTitle, danger && { color: '#991B1B' }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
         </View>
+        {right}
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -307,7 +304,7 @@ export function MockBanner({ label = 'MOCK DATA' }: { label?: string }) {
 
 export function StatusPill({ online, label }: { online: boolean; label: string }) {
   return (
-    <View style={[styles.pill, { backgroundColor: online ? '#E7F3EC' : '#FEF3C7' }]}>
+    <View style={[styles.pill, { backgroundColor: online ? '#F3EEFF' : '#FEF3C7' }]}>
       <View style={[styles.dot, { backgroundColor: online ? palette.primary : '#B45309' }]} />
       <Text style={[styles.pillText, { color: online ? palette.primary : '#B45309' }]}>{label}</Text>
     </View>
@@ -447,7 +444,7 @@ export function BackendStatusBanner({ compact = false }: { compact?: boolean }) 
           {pendingSyncCount} local change{pendingSyncCount === 1 ? '' : 's'} ready to upload
         </Text>
         <TouchableOpacity
-          style={[styles.retryBtn, { backgroundColor: '#DCFCE7' }]}
+          style={[styles.retryBtn, { backgroundColor: '#EDE9FE' }]}
           onPress={syncNow}
           activeOpacity={0.8}
         >
@@ -539,169 +536,184 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: palette.surface,
     borderRadius: radius.md,
-    padding: spacing.md,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#E7EEE9',
+    borderColor: palette.border,
     ...shadow.card,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontFamily: 'Inter-SemiBold',
+    fontSize: 15,
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textPrimary,
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
     marginBottom: spacing.sm,
+    letterSpacing: -0.1,
   },
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 999,
   },
-  badgeText: { fontSize: 10, fontFamily: 'Inter-Bold', letterSpacing: 0.5 },
+  badgeText: { fontSize: 10, fontFamily: 'PlusJakartaSans-Bold', letterSpacing: 0.4 },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: palette.border,
-    marginRight: spacing.sm,
+    marginRight: 6,
   },
-  chipText: { fontSize: 13, fontFamily: 'Inter-Medium', color: palette.textSecondary },
+  chipText: { fontSize: 12, fontFamily: 'PlusJakartaSans-Medium', color: palette.textSecondary },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    paddingVertical: 16,
-    borderRadius: radius.md,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: radius.sm,
   },
   btnSmall: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
     borderRadius: radius.sm,
   },
-  btnText: { color: '#FFFFFF', fontSize: 15, fontFamily: 'Inter-SemiBold' },
-  btnSmallText: { color: '#FFFFFF', fontSize: 13, fontFamily: 'Inter-SemiBold' },
+  btnText: { color: '#FFFFFF', fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold' },
+  btnSmallText: { color: '#FFFFFF', fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold' },
   empty: { alignItems: 'center', padding: spacing.xl, gap: spacing.xs },
-  emptyTitle: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: palette.textSecondary },
+  emptyTitle: { fontSize: 15, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textSecondary },
   emptyText: {
     fontSize: 13,
-    fontFamily: 'Inter-Regular',
+    fontFamily: 'PlusJakartaSans-Regular',
     color: palette.textTertiary,
     textAlign: 'center',
     lineHeight: 20,
   },
   statCard: {
     flex: 1,
+    backgroundColor: palette.surface,
     borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 2,
+    padding: 13,
+    gap: 6,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.05)',
+    borderColor: palette.border,
+    ...shadow.card,
   },
-  statIcon: { marginBottom: 4 },
-  statValue: { fontSize: 22, fontFamily: 'Inter-Bold' },
+  statTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  statIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValue: { fontSize: 21, fontFamily: 'PlusJakartaSans-Bold', letterSpacing: -0.3 },
   statLabel: {
     fontSize: 11,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.textSecondary,
     lineHeight: 15,
   },
   householdCard: { marginBottom: spacing.sm },
-  householdRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  householdRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   householdIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#E7F3EC',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#F3EEFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  householdTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  householdName: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, flex: 1 },
+  householdTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  householdName: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary, flexShrink: 1 },
+  householdNum: { fontSize: 12, fontFamily: 'PlusJakartaSans-Medium', color: palette.textTertiary },
   riskBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 999,
   },
-  riskBadgeText: { fontSize: 9, fontFamily: 'Inter-Bold', color: palette.error },
-  householdMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
-  householdMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary, flexShrink: 1 },
-  cohortTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  cohortTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F1F5F3',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  cohortTagText: { fontSize: 10, fontFamily: 'Inter-SemiBold', color: palette.textSecondary },
+  riskBadgeText: { fontSize: 9, fontFamily: 'PlusJakartaSans-Bold', color: palette.error },
+  householdMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
+  householdMeta: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: palette.textSecondary, flexShrink: 1 },
   pendingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     marginTop: 6,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FFFBEB',
     alignSelf: 'flex-start',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
-  pendingText: { fontSize: 11, fontFamily: 'Inter-Medium', color: '#B45309' },
+  pendingText: { fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', color: '#B45309' },
   visitRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 12,
     backgroundColor: palette.surface,
     borderRadius: radius.md,
-    padding: spacing.md,
+    padding: 13,
     marginBottom: spacing.sm,
     borderWidth: 1,
-    borderColor: '#E7EEE9',
+    borderColor: palette.border,
     ...shadow.card,
   },
   visitIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#E7F3EC',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#F3EEFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   visitTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: 2 },
-  visitTitle: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, flex: 1 },
-  visitSubtitle: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary },
+  visitTitle: { fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.textPrimary, flex: 1 },
+  visitSubtitle: { fontSize: 12, fontFamily: 'PlusJakartaSans-Regular', color: palette.textTertiary },
   header: {
+    backgroundColor: palette.surface,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: 28,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
   },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerDanger: {
+    backgroundColor: '#FEF2F2',
+    borderBottomColor: '#FECACA',
+  },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 20, fontFamily: 'Inter-Bold', color: '#FFFFFF' },
+  headerIconDanger: {
+    backgroundColor: palette.error,
+  },
+  headerTitle: { fontSize: 18, fontFamily: 'PlusJakartaSans-Bold', color: palette.textPrimary, letterSpacing: -0.2 },
   headerSubtitle: {
-    fontSize: 13,
-    fontFamily: 'Inter-Regular',
-    color: 'rgba(255,255,255,0.85)',
-    marginTop: 2,
+    fontSize: 12,
+    fontFamily: 'PlusJakartaSans-Regular',
+    color: palette.textSecondary,
+    marginTop: 1,
   },
   mockBanner: {
     backgroundColor: '#FEF3C7',
@@ -710,7 +722,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: spacing.md,
   },
-  mockBannerText: { fontSize: 11, fontFamily: 'Inter-SemiBold', color: '#B45309' },
+  mockBannerText: { fontSize: 11, fontFamily: 'PlusJakartaSans-SemiBold', color: '#B45309' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -720,7 +732,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  pillText: { fontSize: 12, fontFamily: 'Inter-SemiBold' },
+  pillText: { fontSize: 12, fontFamily: 'PlusJakartaSans-SemiBold' },
   backRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -729,7 +741,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.xs,
   },
-  backRowText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.primary },
+  backRowText: { fontSize: 13, fontFamily: 'PlusJakartaSans-SemiBold', color: palette.primary },
   statusBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -747,8 +759,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   statusLoading: {
-    backgroundColor: '#E7F3EC',
-    borderColor: '#C6E3D6',
+    backgroundColor: '#F3EEFF',
+    borderColor: '#DDD6FE',
   },
   statusWarn: {
     backgroundColor: '#FEF3C7',
@@ -756,7 +768,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 12,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     lineHeight: 16,
   },
   retryBtn: {
@@ -770,15 +782,15 @@ const styles = StyleSheet.create({
   },
   retryText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: '#92400E',
   },
   scopeWrap: {
     flexDirection: 'row',
-    backgroundColor: '#E7EFEA',
-    borderRadius: 999,
+    backgroundColor: '#EDE9F6',
+    borderRadius: 9,
     padding: 3,
-    gap: 3,
+    gap: 2,
     alignSelf: 'flex-start',
   },
   scopeWrapCompact: {
@@ -787,18 +799,19 @@ const styles = StyleSheet.create({
   scopeBtn: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: 7,
   },
   scopeBtnActive: {
-    backgroundColor: palette.primary,
+    backgroundColor: palette.surface,
+    ...shadow.card,
   },
   scopeText: {
     fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textSecondary,
   },
   scopeTextActive: {
-    color: '#FFFFFF',
+    color: palette.primaryDark,
   },
   shellBar: {
     flexDirection: 'row',
@@ -818,17 +831,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F6F4FA',
     flexShrink: 1,
   },
   shellWorkerName: {
     fontSize: 12,
-    fontFamily: 'Inter-SemiBold',
+    fontFamily: 'PlusJakartaSans-SemiBold',
     color: palette.textPrimary,
   },
   shellWorkerVillages: {
     fontSize: 10,
-    fontFamily: 'Inter-Medium',
+    fontFamily: 'PlusJakartaSans-Medium',
     color: palette.textTertiary,
   },
   shellRight: {
@@ -847,7 +860,7 @@ const styles = StyleSheet.create({
   },
   sosBtnText: {
     fontSize: 12,
-    fontFamily: 'Inter-Bold',
+    fontFamily: 'PlusJakartaSans-Bold',
     color: '#FFFFFF',
     letterSpacing: 0.4,
   },
