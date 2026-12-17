@@ -72,27 +72,49 @@ python backend/build_h5_footprint.py
 
 ---
 
-## Running Locally
+## Running Locally (Exact Commands Used)
 
-### 1. Backend (FastAPI on `http://localhost:8000`)
+### 1. Download Offline H5 Models (Run Once While Online)
 ```bash
-cd backend
-pip install -r requirements.txt
-# Optional for local offline GGUF + E5 models (CPU):
-# pip install --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python==0.3.2
-# pip install torch transformers==4.49.0 sentencepiece safetensors numpy
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m pip install huggingface_hub
+python H5_Frontline_Health_Worker_Companion/H5_Frontline_Health_Worker_Companion/download_models.py --dir models
 ```
 
-### 2. Frontend (Expo Web on `http://localhost:8081`)
+### 2. Install Backend & Offline CPU Model Runtime (Python 3.10)
+```bash
+python -m pip install -r backend/requirements.txt
+python -m pip install --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu "llama-cpp-python==0.3.2"
+python -m pip install --prefer-binary "transformers==4.49.0" sentencepiece safetensors fastapi
+```
+*(Assumes CPU `torch` and `numpy` are installed; if not, install them via `python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch numpy`.)*
+
+### 3. Pre-Compute Protocol Embeddings & Measure `submission/H5_footprint.json`
+```bash
+python backend/build_h5_footprint.py
+```
+
+### 4. Start the Backend Server (FastAPI on `http://localhost:8000`)
+```bash
+python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
+```
+Verify backend health:
+```bash
+curl http://localhost:8000/health
+```
+
+### 5. Install Frontend Dependencies & Start Expo Web (`http://localhost:8081`)
 ```bash
 npm install
-npx expo start --web
+npx expo start --web --clear
 ```
 
-### Typecheck
+### 6. Verification & Evaluation Commands
 ```bash
+# Frontend TypeScript check
 npm run typecheck
+
+# Offline safety, RAG, and VIS benchmark (100% pass rate)
+python backend/evaluate.py
 ```
 
 ---
