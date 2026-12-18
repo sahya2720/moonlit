@@ -12,6 +12,7 @@ import {
 import { CHANDRAPURI_VILLAGES } from '@/data/households';
 import { t } from '@/data/i18n';
 import { CHANDRAPURI_FACILITIES } from '@/data/protocols';
+import { scopeReferralsForWorker } from '@/services/sessionPersistence';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
 import type { Priority } from '@/types';
@@ -161,10 +162,10 @@ export default function ReferralsScreen() {
     activeAsha.villages,
   ]);
 
-  const scopedReferrals = useMemo(() => {
-    if (areaScope === 'all_chandrapuri') return referrals;
-    return referrals.filter((r) => activeAsha.villages.includes(r.village));
-  }, [referrals, areaScope, activeAsha.villages]);
+  const scopedReferrals = useMemo(
+    () => scopeReferralsForWorker(referrals, activeAsha, areaScope),
+    [referrals, areaScope, activeAsha]
+  );
 
   const counts = useMemo(
     () => ({
@@ -617,7 +618,7 @@ const styles = StyleSheet.create({
   list: { padding: spacing.lg, paddingTop: spacing.sm },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.xs },
   idBadge: {
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -637,12 +638,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
   },
-  doneText: { fontSize: 9, fontFamily: 'Inter-Bold', color: '#166534' },
+  doneText: { fontSize: 9, fontFamily: 'Inter-Bold', color: '#3730A3' },
   patientName: { fontSize: 16, fontFamily: 'Inter-SemiBold', color: palette.textPrimary, marginTop: 2 },
   reason: { fontSize: 13, fontFamily: 'Inter-Regular', color: palette.textSecondary, lineHeight: 19, marginTop: 2 },
   destRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
@@ -653,7 +654,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Medium',
     color: palette.primaryDark,
     marginTop: 4,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
@@ -682,7 +683,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -690,7 +691,7 @@ const styles = StyleSheet.create({
   familyBtnText: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: palette.primaryDark },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(20, 40, 32, 0.55)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     justifyContent: 'center',
     padding: spacing.lg,
   },
@@ -751,7 +752,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     paddingVertical: spacing.md,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     borderRadius: radius.sm,
     marginTop: spacing.sm,
   },
@@ -769,7 +770,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     borderRadius: 10,
     paddingVertical: 12,
   },

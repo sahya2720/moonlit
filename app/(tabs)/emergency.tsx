@@ -54,6 +54,22 @@ export default function EmergencyScreen() {
   const [triageResult, setTriageResult] = useState<AskApiResponse | null>(null);
 
   const createdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevAshaIdRef = useRef<string>(activeAsha.id);
+
+  useEffect(() => {
+    if (prevAshaIdRef.current === activeAsha.id) return;
+    prevAshaIdRef.current = activeAsha.id;
+    setSelected(null);
+    setCheckedSigns([]);
+    setHhSearch('');
+    setSelectedHouseholdId(undefined);
+    setPatientName('');
+    setPatientAge('');
+    setVillage(activeAsha.villages[0] ?? 'Amrapur');
+    setFormError(null);
+    setTriageQuery('');
+    setTriageResult(null);
+  }, [activeAsha.id, activeAsha.villages]);
 
   useEffect(() => {
     return () => {
@@ -229,7 +245,7 @@ export default function EmergencyScreen() {
                 styles.triageOutcome,
                 triageResult.escalated
                   ? { backgroundColor: '#FEE2E2', borderColor: '#DC2626' }
-                  : { backgroundColor: '#F0F7F3', borderColor: palette.border },
+                  : { backgroundColor: '#F5F3FF', borderColor: palette.border },
               ]}
             >
               <Text
@@ -685,7 +701,7 @@ const styles = StyleSheet.create({
   destinationText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#DC2626', flex: 1 },
   referralForm: {
     marginTop: spacing.md,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     borderRadius: radius.sm,
     padding: spacing.sm,
     gap: spacing.xs,
@@ -734,7 +750,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,

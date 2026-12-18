@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import os
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.escalation import check_escalation
+from app.footprint import measure_memory_mb, measure_model_size_mb
 from app.guardrails import check_guardrails
 from app.rag import OfflineProtocolRAG
 from app.referrals import ReferralStore, build_compact_sms
@@ -21,11 +22,11 @@ from app.register import (
     generate_daily_visits,
     load_or_create_register,
 )
-
-try:
-    import psutil  # type: ignore
-except ImportError:
-    psutil = None
+from app.voice_offline import (
+    get_offline_voice_status,
+    synthesize_offline_speech,
+    transcribe_offline_audio,
+)
 
 app = FastAPI(
     title="Swasthya Saathi Offline Backend",
@@ -39,6 +40,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Voice-Engine", "X-Voice-Lang", "X-Latency-Ms"],
 )
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -87,11 +89,21 @@ class ReferralCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class VoiceTranscribeRequest(BaseModel):
+    audioBase64: str
+    language: str = "auto"
+    uiLanguage: str = "en"
+
+
+class VoiceSpeakRequest(BaseModel):
+    text: str
+    language: str = "te"
+    rate: float = 1.0
+
+
 def _memory_mb() -> float:
-    if psutil is not None:
-        proc = psutil.Process(os.getpid())
-        return round(proc.memory_info().rss / (1024 * 1024), 2)
-    return 0.0
+    mem = measure_memory_mb()
+    return float(mem["current_rss_mb"] or 0.0)
 
 
 @app.get("/health")
@@ -207,10 +219,11 @@ def list_households(
         items = [
             h
             for h in items
-            if ql in h["familyName"].lower()
-            or ql in h["village"].lower()
-            or ql in h["id"].lower()
-            or any(ql in m["name"].lower() for m in h.get("members", []))
+            if ql in str(h.get("familyName", "")).lower()
+            or ql in str(h.get("headName", "")).lower()
+            or ql in str(h.get("village", "")).lower()
+            or ql in str(h.get("id", "")).lower()
+            or any(ql in str(m.get("name", "")).lower() for m in h.get("members", []) if isinstance(m, dict))
         ]
     return {
         "total": len(items),
@@ -220,8 +233,41 @@ def list_households(
 
 @app.post("/api/households")
 def add_household(household: Dict[str, Any]) -> Dict[str, Any]:
-    households_db.insert(0, household)
-    return {"status": "created", "id": household.get("id")}
+    if not isinstance(household, dict):
+        raise HTTPException(status_code=400, detail="Invalid household payload")
+    hh_id = str(household.get("id") or "").strip()
+    family_name = str(household.get("familyName") or household.get("headName") or "").strip()
+    village = str(household.get("village") or "").strip()
+    if not hh_id or not family_name or not village:
+        raise HTTPException(status_code=400, detail="Household requires non-empty id, familyName, and village")
+
+    normalized: Dict[str, Any] = {
+        **household,
+        "id": hh_id,
+        "familyName": family_name,
+        "village": village,
+        "block": str(household.get("block") or "Chandrapuri"),
+        "houseNumber": str(household.get("houseNumber") or ""),
+        "members": (
+            [dict(m) for m in household.get("members", []) if isinstance(m, dict)]
+            if isinstance(household.get("members"), list)
+            else []
+        ),
+        "pendingActivities": (
+            list(household.get("pendingActivities"))
+            if isinstance(household.get("pendingActivities"), list)
+            else []
+        ),
+        "highRisk": bool(household.get("highRisk", False)),
+    }
+
+    for idx, existing in enumerate(households_db):
+        if existing.get("id") == hh_id:
+            households_db[idx] = normalized
+            return {"status": "updated", "id": hh_id}
+
+    households_db.insert(0, normalized)
+    return {"status": "created", "id": hh_id}
 
 
 @app.get("/api/referrals")
@@ -232,7 +278,7 @@ def list_referrals() -> Dict[str, Any]:
 @app.post("/api/referrals")
 def create_referral(req: ReferralCreate) -> Dict[str, Any]:
     payload = req.model_dump()
-    if not payload.get("id"):
+    if not str(payload.get("id") or "").strip():
         payload["id"] = f"REF-{len(referral_store.referrals) + 501}"
     created = referral_store.add(payload)
     return {"referral": created, "smsSummary": build_compact_sms(created)}
@@ -255,11 +301,57 @@ def get_metrics() -> Dict[str, Any]:
     else:
         reg_path = DATA_DIR / "households_500.json"
         reg_kb = round(reg_path.stat().st_size / 1024, 2) if reg_path.exists() else 0.0
+    mem = measure_memory_mb()
     return {
-        "memoryRssMb": _memory_mb(),
+        "memoryRssMb": mem["current_rss_mb"],
+        "peakRamMb": mem["peak_ram_mb"],
+        "ramMeasurementMethod": mem["ram_measurement_method"],
+        "modelSizeMb": measure_model_size_mb(llm_loaded=rag_engine._llm is not None),
         "protocolCorpusKb": corpus_kb,
         "register500Kb": reg_kb,
         "protocolChunks": len(rag_engine.chunks),
         "householdsCount": len(households_db),
         "llmLoaded": rag_engine._llm is not None,
     }
+
+
+@app.get("/api/voice/status")
+def voice_status() -> Dict[str, Any]:
+    return get_offline_voice_status()
+
+
+@app.post("/api/voice/transcribe")
+def voice_transcribe(req: VoiceTranscribeRequest) -> Dict[str, Any]:
+    try:
+        return transcribe_offline_audio(
+            req.audioBase64,
+            language=req.language,
+            ui_language=req.uiLanguage,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/voice/speak")
+def voice_speak(req: VoiceSpeakRequest) -> Response:
+    try:
+        wav_bytes, meta = synthesize_offline_speech(
+            req.text,
+            language=req.language,
+            rate=req.rate,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={
+            "X-Voice-Engine": str(meta["engine"]),
+            "X-Voice-Lang": str(meta["language"]),
+            "X-Latency-Ms": str(meta["latencyMs"]),
+        },
+    )

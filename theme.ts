@@ -1,15 +1,15 @@
 export const palette = {
-  primary: '#176B55',
-  primaryDark: '#14523F',
-  background: '#F7F9F7',
+  primary: '#4F46E5',
+  primaryDark: '#3730A3',
+  background: '#F8FAFC',
   surface: '#FFFFFF',
-  border: '#E2E8E4',
-  textPrimary: '#1A2B24',
-  textSecondary: '#4B5F56',
-  textTertiary: '#5E746A',
+  border: '#E2E8F0',
+  textPrimary: '#0F172A',
+  textSecondary: '#334155',
+  textTertiary: '#64748B',
   error: '#DC2626',
   warning: '#B45309',
-  success: '#166534',
+  success: '#4338CA',
 };
 
 export const spacing = {
@@ -28,7 +28,7 @@ export const radius = {
 
 export const shadow = {
   card: {
-    shadowColor: '#0E2A20',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.07,
     shadowRadius: 8,

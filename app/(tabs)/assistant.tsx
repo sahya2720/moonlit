@@ -1,8 +1,24 @@
 import { t } from '@/data/i18n';
 import { HC05_SUGGESTED_QUESTIONS } from '@/data/protocols';
-import { askProtocolAssistant } from '@/services/api';
+import { API_BASE_URL, askProtocolAssistant } from '@/services/api';
 import { hasHindiScript, hasTeluguScript } from '@/services/teluguProtocolSupport';
 import { translateMessageToLanguage } from '@/services/voiceLocalization';
+import {
+  attachSilenceAutoStop,
+  checkOfflineVoiceStatus,
+  computeWavDurationSec,
+  decodeAudioBlobToWavBase64,
+  describeSpeechRecognitionError,
+  extractSpeechRecognitionDelta,
+  getWebSpeechRecognitionCtor,
+  isOfflineAudioRecorderSupported,
+  prepareWebMicrophoneCapture,
+  prepareWebSpeechRecognition,
+  transcribeAudioViaBackend,
+  type OfflineVoiceStatus,
+  type SpeechRecognitionCtor,
+  type WebSpeechRecognitionLike,
+} from '@/services/voiceInput';
 import {
   speakProtocolReply,
   stopProtocolSpeech,
@@ -55,27 +71,13 @@ function nowTimeLabel(): string {
   return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-interface WebSpeechRecognitionEvent {
-  results?: { [index: number]: { [index: number]: { transcript?: string } } };
-}
-
-interface WebSpeechRecognition {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((e: WebSpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 export default function AssistantScreen() {
   const params = useLocalSearchParams<{ prefill?: string }>();
   const {
     chatMessages,
     addChatMessage,
     clearChat,
+    activeAsha,
     language,
     isOnline,
     backendConnected,
@@ -90,12 +92,48 @@ export default function AssistantScreen() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [msgViewLang, setMsgViewLang] = useState<Record<string, LangCode>>({});
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const recognitionRef = useRef<WebSpeechRecognition | null>(null);
+  const recognitionRef = useRef<WebSpeechRecognitionLike | null>(null);
+  const activeRecorderRef = useRef<{ stop: () => void } | null>(null);
+  const voiceStatusRef = useRef<OfflineVoiceStatus | null>(null);
+  const recSeqRef = useRef<number>(0);
+  const stopVoiceTimersRef = useRef<() => void>(() => {});
+  const pendingInterimRef = useRef<string>('');
   const lastPrefillRef = useRef<string>('');
+  const sessionEpochRef = useRef<number>(0);
+  const prevAshaIdRef = useRef<string>(activeAsha.id);
+
+  useEffect(() => {
+    let active = true;
+    void checkOfflineVoiceStatus(API_BASE_URL).then((status) => {
+      if (active && status) voiceStatusRef.current = status;
+    });
+    return () => {
+      active = false;
+    };
+  }, [backendConnected, isOnline]);
+
+  useEffect(() => {
+    if (prevAshaIdRef.current === activeAsha.id) return;
+    prevAshaIdRef.current = activeAsha.id;
+    sessionEpochRef.current += 1;
+    recSeqRef.current += 1;
+    stopVoiceTimersRef.current();
+    recognitionRef.current?.stop();
+    activeRecorderRef.current?.stop();
+    stopProtocolSpeech();
+    setIsListening(false);
+    setIsTranscribing(false);
+    setSpeakingKey(null);
+    setMsgViewLang({});
+    setVoiceNotice(null);
+    setInput('');
+    setIsLoading(false);
+  }, [activeAsha.id]);
 
   useEffect(() => {
     const prefill = params.prefill?.trim();
@@ -116,7 +154,10 @@ export default function AssistantScreen() {
 
   useEffect(() => {
     return () => {
+      recSeqRef.current += 1;
+      stopVoiceTimersRef.current();
       recognitionRef.current?.stop();
+      activeRecorderRef.current?.stop();
       stopProtocolSpeech();
     };
   }, []);
@@ -132,6 +173,7 @@ export default function AssistantScreen() {
     const result = await speakProtocolReply({
       text: textToSpeak,
       lang: targetLang,
+      apiBaseUrl: API_BASE_URL,
       onStart: () => setSpeakingKey(key),
       onEnd: () => setSpeakingKey((cur) => (cur === key ? null : cur)),
       onError: (reason) => {
@@ -157,9 +199,11 @@ export default function AssistantScreen() {
       text: trimmed,
       timestamp: nowTimeLabel(),
     });
+    const requestEpoch = sessionEpochRef.current;
     setIsLoading(true);
     try {
       const res = await askProtocolAssistant(trimmed, language, isOnline, voiceLanguage);
+      if (sessionEpochRef.current !== requestEpoch) return;
       if (isOnline && res.mode?.startsWith('on-device')) {
         markBackendUnreachable();
       }
@@ -195,72 +239,443 @@ export default function AssistantScreen() {
       if (readAloudEnabled) {
         void playReplySpeech(assistantMsgId, res.answer, resolvedLang);
       }
+    } catch {
+      if (sessionEpochRef.current !== requestEpoch) return;
+      markBackendUnreachable('Assistant query failed safely — please retry or consult PHC MO / ANM (SCP-1.2).');
     } finally {
-      setIsLoading(false);
+      if (sessionEpochRef.current === requestEpoch) {
+        setIsLoading(false);
+      }
     }
   };
 
   const handleVoicePress = () => {
-    if (isLoading) return;
+    if (isLoading || isTranscribing) return;
     if (!voiceInputEnabled) {
       setVoiceNotice("Voice input is turned off — enable 'Voice input for assistant' in Profile.");
       return;
     }
-    setVoiceNotice(null);
+
+    const formatClock = (sec: number) => {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    };
 
     if (isListening) {
-      recognitionRef.current?.stop();
+      stopVoiceTimersRef.current();
+      if (activeRecorderRef.current) {
+        activeRecorderRef.current.stop();
+        setIsListening(false);
+        return;
+      }
+      recSeqRef.current += 1;
+      const oldRec = recognitionRef.current;
+      recognitionRef.current = null;
+      if (oldRec) {
+        oldRec.onresult = null;
+        oldRec.onerror = null;
+        oldRec.onend = null;
+        try {
+          oldRec.stop();
+        } catch {
+          if (oldRec.abort) oldRec.abort();
+        }
+      }
+      const leftover = pendingInterimRef.current.trim();
+      pendingInterimRef.current = '';
+      if (leftover) {
+        setInput((prev) => (prev ? `${prev} ${leftover}` : leftover));
+      }
       setIsListening(false);
+      setVoiceNotice('Voice dictation stopped.');
       return;
     }
 
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const win = window as unknown as {
-        SpeechRecognition?: new () => WebSpeechRecognition;
-        webkitSpeechRecognition?: new () => WebSpeechRecognition;
+    setVoiceNotice(null);
+
+    const activeVoiceLang: LangCode =
+      voiceLanguage !== 'auto'
+        ? voiceLanguage
+        : hasHindiScript(input)
+          ? 'hi'
+          : hasTeluguScript(input)
+            ? 'te'
+            : language;
+
+    const locale = VOICE_LOCALE_BY_LANG[activeVoiceLang];
+
+    const startBrowserSpeechRecognition = (SpeechCtor: SpeechRecognitionCtor) => {
+      const mySeq = ++recSeqRef.current;
+      const sessionStartAt = Date.now();
+      let lastActivityAt = sessionStartAt;
+      let hasAnySpeech = false;
+      let fatalError = false;
+      let restartsLeft = 2;
+      let monitorId: ReturnType<typeof setInterval> | null = null;
+      pendingInterimRef.current = '';
+
+      const clearBrowserMonitor = () => {
+        if (monitorId) {
+          clearInterval(monitorId);
+          monitorId = null;
+        }
       };
-      const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
-      if (SpeechCtor) {
+      stopVoiceTimersRef.current = clearBrowserMonitor;
+
+      const appendChunk = (chunk: string) => {
+        const clean = chunk.trim();
+        if (!clean) return;
+        setInput((prev) => (prev ? `${prev} ${clean}` : clean));
+      };
+
+      const finishCleanly = (notice?: string | null) => {
+        if (recSeqRef.current !== mySeq) return;
+        recSeqRef.current += 1;
+        clearBrowserMonitor();
+        const cur = recognitionRef.current;
+        recognitionRef.current = null;
+        if (cur) {
+          cur.onresult = null;
+          cur.onerror = null;
+          cur.onend = null;
+          try {
+            cur.stop();
+          } catch {
+            if (cur.abort) cur.abort();
+          }
+        }
+        const leftover = pendingInterimRef.current.trim();
+        pendingInterimRef.current = '';
+        if (leftover) appendChunk(leftover);
+        setIsListening(false);
+        setVoiceNotice(notice === undefined ? null : notice);
+      };
+
+      const spawnRecognizer = (startRetryLeft = 1) => {
+        if (recSeqRef.current !== mySeq) return;
+        let committedIdx = -1;
+
+        const detachOld = recognitionRef.current;
+        if (detachOld) {
+          detachOld.onresult = null;
+          detachOld.onerror = null;
+          detachOld.onend = null;
+          try {
+            if (detachOld.abort) detachOld.abort();
+            else detachOld.stop();
+          } catch {
+            // ignore teardown errors
+          }
+          recognitionRef.current = null;
+        }
+
         try {
           const rec = new SpeechCtor();
-          const activeVoiceLang: LangCode =
-            voiceLanguage !== 'auto'
-              ? voiceLanguage
-              : hasHindiScript(input)
-                ? 'hi'
-                : hasTeluguScript(input)
-                  ? 'te'
-                  : language;
-          rec.lang = VOICE_LOCALE_BY_LANG[activeVoiceLang];
-          rec.interimResults = false;
+          rec.lang = locale;
+          rec.continuous = true;
+          rec.interimResults = true;
           rec.maxAlternatives = 1;
+
           rec.onresult = (ev) => {
-            const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
-            if (transcript) {
-              setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+            if (recSeqRef.current !== mySeq) return;
+            lastActivityAt = Date.now();
+            hasAnySpeech = true;
+            const delta = extractSpeechRecognitionDelta(ev, committedIdx);
+            committedIdx = delta.newCommittedIdx;
+            if (delta.finalChunks.length > 0) {
+              pendingInterimRef.current = '';
+              appendChunk(delta.finalChunks.join(' '));
             }
-            setIsListening(false);
+            pendingInterimRef.current = delta.interimText;
+            const elapsedSec = Math.max(0, Math.floor((Date.now() - sessionStartAt) / 1000));
+            if (delta.interimText) {
+              setVoiceNotice(`Hearing (${locale} ${formatClock(elapsedSec)}): "${delta.interimText}"`);
+            } else {
+              setVoiceNotice(`Listening (${locale} ${formatClock(elapsedSec)}) — pause ~3.5s or tap Stop when done.`);
+            }
           };
-          rec.onerror = () => {
+
+          rec.onerror = (ev) => {
+            if (recSeqRef.current !== mySeq) return;
+            const errCode = ev?.error;
+            // Treat transient mid-sentence 'no-speech' while pausing as recoverable on next onend.
+            if (errCode === 'no-speech' && hasAnySpeech && restartsLeft > 0 && Date.now() - lastActivityAt < 3200) {
+              return;
+            }
+            fatalError = true;
+            clearBrowserMonitor();
+            recognitionRef.current = null;
             setIsListening(false);
-            setVoiceNotice('Voice dictation failed or microphone permission was denied.');
+            pendingInterimRef.current = '';
+            const msg = describeSpeechRecognitionError(errCode);
+            setVoiceNotice(msg);
           };
+
           rec.onend = () => {
+            if (recSeqRef.current !== mySeq) return;
+            recognitionRef.current = null;
+            const leftover = pendingInterimRef.current.trim();
+            pendingInterimRef.current = '';
+            if (leftover) appendChunk(leftover);
+
+            const now = Date.now();
+            const withinPauseWindow = hasAnySpeech
+              ? now - lastActivityAt < 3200
+              : now - sessionStartAt < 5000;
+
+            // Recover automatically from transient Chromium onend cutoffs (capped at 2 restarts, never infinite).
+            if (!fatalError && restartsLeft > 0 && withinPauseWindow && now - sessionStartAt < 58000) {
+              restartsLeft -= 1;
+              setTimeout(() => {
+                if (recSeqRef.current === mySeq) {
+                  spawnRecognizer(0);
+                }
+              }, 120);
+              return;
+            }
+
+            clearBrowserMonitor();
             setIsListening(false);
+            setVoiceNotice(
+              hasAnySpeech
+                ? `Completed (${Math.max(1, Math.round((now - sessionStartAt) / 1000))}s speech captured).`
+                : 'No speech detected — tap the mic and speak clearly, or type your question.'
+            );
           };
+
           recognitionRef.current = rec;
-          setIsListening(true);
           rec.start();
-          return;
         } catch {
+          recognitionRef.current = null;
+          if (startRetryLeft > 0) {
+            setTimeout(() => {
+              if (recSeqRef.current === mySeq) {
+                spawnRecognizer(startRetryLeft - 1);
+              }
+            }, 160);
+            return;
+          }
+          fatalError = true;
+          clearBrowserMonitor();
           setIsListening(false);
+          setVoiceNotice(
+            'Voice dictation could not start on this browser — check microphone settings or type your question.'
+          );
         }
+      };
+
+      setIsListening(true);
+      setVoiceNotice(`Listening (${locale} 0:00) — speak long sentences naturally; pause ~3.5s or tap Stop.`);
+      spawnRecognizer(1);
+
+      monitorId = setInterval(() => {
+        if (recSeqRef.current !== mySeq) {
+          clearBrowserMonitor();
+          return;
+        }
+        const now = Date.now();
+        const totalSec = Math.floor((now - sessionStartAt) / 1000);
+        if (!pendingInterimRef.current) {
+          setVoiceNotice(
+            `Listening (${locale} ${formatClock(totalSec)}) — pause ~3.5s or tap Stop when done.`
+          );
+        }
+        if (now - sessionStartAt >= 60000) {
+          finishCleanly(`Completed (${formatClock(totalSec)} max recording reached).`);
+          return;
+        }
+        if (!hasAnySpeech && now - sessionStartAt >= 8500) {
+          finishCleanly('No speech detected — tap the mic and speak clearly, or type your question.');
+          return;
+        }
+        if (hasAnySpeech && now - lastActivityAt >= 3500) {
+          finishCleanly(`Completed (${Math.max(1, totalSec)}s speech captured).`);
+        }
+      }, 500);
+    };
+
+    const startOfflineBackendRecording = async () => {
+      const cap = await prepareWebMicrophoneCapture();
+      if (!cap.ready || !cap.stream) {
+        setIsListening(false);
+        if (cap.notice) setVoiceNotice(cap.notice);
+        return;
       }
+
+      const stream = cap.stream;
+      const chunks: BlobPart[] = [];
+      const startedAt = Date.now();
+      let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
+      let tickTimer: ReturnType<typeof setInterval> | null = null;
+      let detachSilence: (() => void) | null = null;
+      let stopped = false;
+
+      const clearTimers = () => {
+        if (autoStopTimer) {
+          clearTimeout(autoStopTimer);
+          autoStopTimer = null;
+        }
+        if (tickTimer) {
+          clearInterval(tickTimer);
+          tickTimer = null;
+        }
+        detachSilence?.();
+        detachSilence = null;
+      };
+      stopVoiceTimersRef.current = clearTimers;
+
+      const recorder = new MediaRecorder(stream);
+      const stopRecording = () => {
+        if (stopped) return;
+        stopped = true;
+        clearTimers();
+        try {
+          if (recorder.state !== 'inactive') recorder.stop();
+        } catch {
+          for (const tr of stream.getTracks()) tr.stop();
+        }
+      };
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.onstop = () => {
+        clearTimers();
+        activeRecorderRef.current = null;
+        for (const tr of stream.getTracks()) tr.stop();
+        setIsListening(false);
+
+        const recDurationSec = Math.max(0.1, Math.round((Date.now() - startedAt) / 100) / 10);
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size < 256) {
+          setVoiceNotice('No audio captured — tap the mic and speak clearly.');
+          return;
+        }
+
+        const captureEpoch = sessionEpochRef.current;
+        setIsTranscribing(true);
+        setVoiceNotice(`Processing ${recDurationSec.toFixed(1)}s ${locale} speech locally…`);
+        void (async () => {
+          try {
+            const wavB64 = await decodeAudioBlobToWavBase64(blob);
+            const trimmedSec = computeWavDurationSec(wavB64);
+            setVoiceNotice(
+              `Processing ${(trimmedSec || recDurationSec).toFixed(1)}s ${locale} audio offline…`
+            );
+            const result = await transcribeAudioViaBackend(
+              API_BASE_URL,
+              wavB64,
+              activeVoiceLang,
+              language,
+              25000
+            );
+            if (sessionEpochRef.current !== captureEpoch) return;
+            if (!result.emptyAudio && result.text.trim()) {
+              const transcript = result.text.trim();
+              setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+              setVoiceNotice(
+                `Completed offline (${recDurationSec.toFixed(1)}s audio → ${Math.round(result.latencyMs)} ms, ${result.engine}).`
+              );
+            } else {
+              setVoiceNotice('No speech detected — tap the mic and speak clearly, or type your question.');
+            }
+          } catch {
+            if (sessionEpochRef.current !== captureEpoch) return;
+            setVoiceNotice(
+              'Offline voice transcription timed out or failed — check local backend on port 8000 or type your question.'
+            );
+          } finally {
+            if (sessionEpochRef.current === captureEpoch) {
+              setIsTranscribing(false);
+            }
+          }
+        })();
+      };
+
+      activeRecorderRef.current = { stop: stopRecording };
+      setIsListening(true);
+      setVoiceNotice(
+        `Listening (${locale} offline 0:00) — pause ~3.5s or tap Stop when done.`
+      );
+      recorder.start(250);
+      detachSilence = attachSilenceAutoStop(stream, stopRecording, {
+        silenceMs: 3500,
+        initialNoSpeechMs: 9000,
+      });
+      tickTimer = setInterval(() => {
+        const sec = Math.floor((Date.now() - startedAt) / 1000);
+        setVoiceNotice(`Listening (${locale} offline ${formatClock(sec)}) — pause ~3.5s or tap Stop when done.`);
+      }, 1000);
+      autoStopTimer = setTimeout(stopRecording, 45000);
+    };
+
+    const effectiveOnline =
+      isOnline && (typeof navigator === 'undefined' || navigator.onLine !== false);
+    const cachedStatus = voiceStatusRef.current;
+    const preferOfflineStt =
+      isOfflineAudioRecorderSupported() &&
+      (activeVoiceLang === 'te' || activeVoiceLang === 'hi' || !effectiveOnline);
+
+    // If offline or Indic language is ready on localhost backend, record cleanly without cloud STT.
+    if (preferOfflineStt && cachedStatus?.offlineSttReady && cachedStatus.sttLanguages.includes(activeVoiceLang)) {
+      void startOfflineBackendRecording();
+      return;
     }
 
-    setVoiceNotice(
-      'Voice dictation requires Web SpeechRecognition or a native speech build — type your question or tap a prompt below.'
-    );
+    // Never silently invoke cloud Web SpeechRecognition when offline.
+    if (!effectiveOnline) {
+      void (async () => {
+        if (isOfflineAudioRecorderSupported()) {
+          const freshStatus = await checkOfflineVoiceStatus(API_BASE_URL);
+          if (freshStatus) voiceStatusRef.current = freshStatus;
+          if (freshStatus?.offlineSttReady && freshStatus.sttLanguages.includes(activeVoiceLang)) {
+            await startOfflineBackendRecording();
+            return;
+          }
+        }
+        setVoiceNotice(
+          `Offline ${locale} speech recognition requires the local backend on port 8000 (will not send audio to cloud while offline). Typed queries still work 100% offline.`
+        );
+      })();
+      return;
+    }
+
+    const syncWin =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? (window as unknown as { isSecureContext?: boolean })
+        : null;
+    const hasPermApi =
+      typeof navigator !== 'undefined' &&
+      Boolean(
+        (navigator as unknown as { permissions?: { query?: unknown } }).permissions?.query
+      );
+    const directCtor = getWebSpeechRecognitionCtor();
+
+    // Preserve synchronous user-gesture activation on mobile Safari/WebViews when Permissions API is absent.
+    if (syncWin && syncWin.isSecureContext !== false && directCtor && !hasPermApi && !preferOfflineStt) {
+      startBrowserSpeechRecognition(directCtor);
+      return;
+    }
+
+    void (async () => {
+      if (preferOfflineStt) {
+        const freshStatus = await checkOfflineVoiceStatus(API_BASE_URL);
+        if (freshStatus) voiceStatusRef.current = freshStatus;
+        if (freshStatus?.offlineSttReady && freshStatus.sttLanguages.includes(activeVoiceLang)) {
+          await startOfflineBackendRecording();
+          return;
+        }
+      }
+
+      const prep = await prepareWebSpeechRecognition();
+      if (!prep.ready || !prep.SpeechCtor) {
+        setIsListening(false);
+        if (prep.notice) setVoiceNotice(prep.notice);
+        return;
+      }
+      startBrowserSpeechRecognition(prep.SpeechCtor);
+    })();
   };
 
   const handleKeyPress = (e: TextInputKeyPressEvent) => {
@@ -297,9 +712,17 @@ export default function AssistantScreen() {
         </View>
         <TouchableOpacity
           onPress={() => {
+            sessionEpochRef.current += 1;
+            recSeqRef.current += 1;
+            stopVoiceTimersRef.current();
+            activeRecorderRef.current?.stop();
+            recognitionRef.current?.stop();
             clearChat();
             setMsgViewLang({});
             setSpeakingKey(null);
+            setIsListening(false);
+            setIsTranscribing(false);
+            setIsLoading(false);
             stopProtocolSpeech();
           }}
           style={styles.clearBtn}
@@ -326,7 +749,7 @@ export default function AssistantScreen() {
                   accessibilityLabel={`Voice language ${opt.label}`}
                 >
                   <Text style={[styles.voicePillText, active && styles.voicePillTextActive]}>
-                    {opt.shortLabel}
+                    {opt.code === 'auto' ? `Auto (${language.toUpperCase()})` : opt.shortLabel}
                   </Text>
                 </TouchableOpacity>
               );
@@ -671,7 +1094,7 @@ export default function AssistantScreen() {
             onChangeText={setInput}
             onKeyPress={handleKeyPress}
             onSubmitEditing={() => void send(input)}
-            editable={!isLoading}
+            editable={!isLoading && !isTranscribing}
             returnKeyType="send"
             multiline
           />
@@ -680,11 +1103,11 @@ export default function AssistantScreen() {
               styles.micBtn,
               !voiceInputEnabled && { backgroundColor: '#9CA3AF', opacity: 0.75 },
               isListening && { backgroundColor: '#DC2626' },
-              isLoading && { opacity: 0.5 },
+              (isLoading || isTranscribing) && { opacity: 0.5 },
             ]}
             activeOpacity={0.8}
             onPress={handleVoicePress}
-            disabled={isLoading}
+            disabled={isLoading || isTranscribing}
           >
             <Mic size={20} color="#FFFFFF" strokeWidth={2} />
           </TouchableOpacity>
@@ -739,7 +1162,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingHorizontal: spacing.lg,
     paddingVertical: 8,
-    backgroundColor: '#F4FAF6',
+    backgroundColor: '#F5F3FF',
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
@@ -791,8 +1214,8 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   autoReadBtnActive: {
-    backgroundColor: '#DCFCE7',
-    borderColor: '#86EFAC',
+    backgroundColor: '#EEF2FF',
+    borderColor: '#C7D2FE',
   },
   autoReadText: {
     fontSize: 11,
@@ -808,7 +1231,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 18,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.xs,
@@ -877,7 +1300,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#EEF2F0',
+    borderTopColor: '#E2E8F0',
   },
   listenBtn: {
     flexDirection: 'row',
@@ -886,9 +1309,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#C7D2FE',
   },
   listenBtnActive: {
     backgroundColor: palette.primaryDark,
@@ -916,7 +1339,7 @@ const styles = StyleSheet.create({
     borderColor: palette.border,
   },
   msgLangBtnActive: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     borderColor: palette.primary,
   },
   msgLangBtnSpeaking: {
@@ -971,7 +1394,7 @@ const styles = StyleSheet.create({
   },
   citations: {
     marginTop: spacing.sm,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     borderRadius: radius.sm,
     padding: spacing.sm,
     gap: spacing.xs,
@@ -991,7 +1414,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   sectionBadge: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -999,7 +1422,7 @@ const styles = StyleSheet.create({
   sectionBadgeText: {
     fontSize: 11,
     fontFamily: 'Inter-Bold',
-    color: '#166534',
+    color: '#3730A3',
   },
   citationCard: {
     backgroundColor: palette.surface,
@@ -1051,12 +1474,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#C7D2FE',
   },
   suggestionTag: {
     fontSize: 10,

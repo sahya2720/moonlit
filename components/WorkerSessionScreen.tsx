@@ -1,4 +1,5 @@
 import { BackendStatusBanner, PrimaryButton } from '@/components/ui';
+import { scopeHouseholdsForWorker, scopeVisitsForWorker } from '@/services/sessionPersistence';
 import { useAppStore } from '@/store/appStore';
 import { palette, radius, shadow, spacing } from '@/theme';
 import { Check, MapPin, ShieldCheck, Users } from 'lucide-react-native';
@@ -58,10 +59,8 @@ export function WorkerSessionScreen() {
           <View style={styles.workerList}>
             {ashaWorkers.map((w) => {
               const active = w.id === selectedId;
-              const areaHhCount = households.filter(
-                (h) => w.villages.includes(h.village) || h.ashaId === w.id
-              ).length;
-              const areaVisCount = visits.filter((v) => w.villages.includes(v.village)).length;
+              const areaHhCount = scopeHouseholdsForWorker(households, w, 'my_villages').length;
+              const areaVisCount = scopeVisitsForWorker(visits, w, 'my_villages').length;
 
               return (
                 <TouchableOpacity
@@ -183,7 +182,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
@@ -209,13 +208,13 @@ const styles = StyleSheet.create({
   },
   workerCardActive: {
     borderColor: palette.primary,
-    backgroundColor: '#F2FAF6',
+    backgroundColor: '#EEF2FF',
   },
   workerAvatar: {
     width: 42,
     height: 42,
     borderRadius: 13,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -236,7 +235,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Inter-Bold',
     color: palette.primary,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,

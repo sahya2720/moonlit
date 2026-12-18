@@ -1,4 +1,5 @@
 import { BackButtonRow, Card, EmptyState, PriorityBadge, ScreenHeader, SectionTitle } from '@/components/ui';
+import { resolveHouseholdById } from '@/services/sessionPersistence';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -41,7 +42,7 @@ function MemberRecordRow({ label, value, icon }: MemberRowProps) {
 export default function HouseholdDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { households, visits, toggleVisitCompleted } = useAppStore();
-  const household = households.find((h) => h.id === id);
+  const household = resolveHouseholdById(households, Array.isArray(id) ? id[0] : id);
 
   if (!household) {
     return (
@@ -165,8 +166,8 @@ export default function HouseholdDetailScreen() {
                       </View>
                     ) : null}
                     {m.childAgeMonths !== undefined ? (
-                      <View style={[styles.roleTag, { backgroundColor: '#CCFBF1' }]}>
-                        <Text style={[styles.roleTagText, { color: '#0F766E' }]}>
+                      <View style={[styles.roleTag, { backgroundColor: '#EEF2FF' }]}>
+                        <Text style={[styles.roleTagText, { color: '#4338CA' }]}>
                           {isNewborn ? 'Newborn (HBNC)' : `Child ${m.childAgeMonths}m`}
                         </Text>
                       </View>
@@ -225,7 +226,7 @@ export default function HouseholdDetailScreen() {
                         ? `${m.childAgeMonths} month(s) · HBNC & birth vaccine window`
                         : `${m.childAgeMonths} months`
                     }
-                    icon={<Syringe size={16} color="#0F766E" strokeWidth={2} />}
+                    icon={<Syringe size={16} color="#4338CA" strokeWidth={2} />}
                   />
                   {m.riskReason && (
                     <MemberRecordRow
@@ -372,7 +373,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   quickActionSecondary: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
   },
   quickActionSecondaryText: {
     fontSize: 12,
@@ -427,7 +428,7 @@ const styles = StyleSheet.create({
   memberMeta: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textTertiary, marginTop: 1 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   roleTag: {
-    backgroundColor: '#F1F5F3',
+    backgroundColor: '#F1F5F9',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
@@ -437,7 +438,7 @@ const styles = StyleSheet.create({
   phoneText: { fontSize: 12, fontFamily: 'Inter-Medium', color: palette.primary },
   recordGroup: {
     marginTop: spacing.md,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     borderRadius: radius.sm,
     padding: spacing.sm,
   },
@@ -470,7 +471,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.xs,
-    backgroundColor: '#F8FAF9',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: spacing.sm,
     paddingVertical: 6,
     borderRadius: 8,

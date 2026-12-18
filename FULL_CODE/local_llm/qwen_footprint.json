@@ -1,0 +1,61 @@
+{
+  "status": "isolated-experimental (not connected to production /api/ask or frontend)",
+  "hf_repo_id": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+  "hf_revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+  "model_file": "models/Qwen__Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  "model_size_bytes": 491400032,
+  "model_size_mb": 468.64,
+  "runtime": "llama-cpp-python 0.3.38",
+  "n_ctx": 1024,
+  "n_threads": 4,
+  "load_time_ms": 707.42,
+  "baseline_ram_mb": 19.92,
+  "peak_ram_mb": 532.38,
+  "current_rss_mb": 532.25,
+  "ram_measurement_method": "win32-psapi-GetProcessMemoryInfo",
+  "cpu_latency_p50_ms": 1555.55,
+  "cpu_latency_p95_ms": 1555.55,
+  "cpu_latencies_ms": [
+    2029.7,
+    1555.55,
+    1172.35
+  ],
+  "mean_tokens_per_sec": 15.65,
+  "network_requests_during_inference": 0,
+  "samples": [
+    {
+      "question": "When should the 4th ANC check-up be done?",
+      "answer": "The 4th ANC check-up should be done between 36 weeks and term. (ANC-1.2)",
+      "cited_section_ids": [
+        "ANC-1.2"
+      ],
+      "latency_ms": 2029.7,
+      "completion_tokens": 18
+    },
+    {
+      "question": "What counts as fever in a child and what temperature triggers newborn referral?",
+      "answer": "A child is considered to have fever if they feel hot (or have fever by history), and the temperature is 37.5 C (99.5 F) or above. (CHD-2.1)",
+      "cited_section_ids": [
+        "CHD-2.1"
+      ],
+      "latency_ms": 1555.55,
+      "completion_tokens": 38
+    },
+    {
+      "question": "What is the BP threshold for referring an adult to the Medical Officer?",
+      "answer": "The adult's screening BP is 140/90 or more. (NCD-1.2)",
+      "cited_section_ids": [
+        "NCD-1.2"
+      ],
+      "latency_ms": 1172.35,
+      "completion_tokens": 16
+    }
+  ],
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.13.5",
+    "machine": "AMD64",
+    "cpu_count": 8
+  },
+  "timestamp_utc": "2026-12-17T15:46:31.303637+00:00"
+}

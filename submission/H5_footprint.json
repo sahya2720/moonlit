@@ -1,0 +1,28 @@
+{
+  "model_names": [
+    "bm25-protocol-retriever + ESC-1..6 + SCP-1.2 (live /api/ask text path uses 0 MB neural weights; cached offline Qwen2.5-0.5B GGUF isolated in local_llm/ + Piper TE/HI TTS & IndicConformer/Whisper STT in models/voice/)"
+  ],
+  "neural_llm_in_live_path": false,
+  "model_size_mb": 1033.661,
+  "peak_ram_mb": 61.33,
+  "current_rss_mb": 59.45,
+  "ram_measurement_method": "win32-psapi-GetProcessMemoryInfo",
+  "median_latency_ms_cpu": 3.375,
+  "cpu_latency_p50_ms": 3.375,
+  "cpu_latency_p95_ms": 6.41,
+  "cold_init_ms": 170.37,
+  "offline": true,
+  "protocol_chunks": 107,
+  "protocol_corpus_kb": 63.12,
+  "households_count": 500,
+  "vis_rows_count": 346,
+  "backend": "FastAPI offline CPU pipeline (ESC-1..6 -> SCP-1.2 -> BM25 RAG + VIS-1..6)",
+  "measurement_environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.13.5",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_count": 8
+  },
+  "timestamp_utc": "2026-12-18T01:54:30.237283+00:00"
+}

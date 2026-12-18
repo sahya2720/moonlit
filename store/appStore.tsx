@@ -16,6 +16,14 @@ import {
   flushQueuedReferrals,
   syncReferralToBackend,
 } from '@/services/api';
+import {
+  type PersistedStoreState,
+  type VisitOverride,
+  parsePersistedStoreState,
+  scopeHouseholdsForWorker,
+  scopeVisitsForWorker,
+  upsertById,
+} from '@/services/sessionPersistence';
 
 export const HC05_ASHAS: AshaWorker[] = [
   { id: 'ASHA-096P', name: 'Sunaina Devi', villages: ['Amrapur'] },
@@ -24,34 +32,6 @@ export const HC05_ASHAS: AshaWorker[] = [
   { id: 'ASHA-L9R8', name: 'Shabnam Khatoon', villages: ['Dhanpura'] },
   { id: 'ASHA-KQXR', name: 'Malti Devi', villages: ['Navagaon Khurd', 'Sitapahari'] },
 ];
-
-interface VisitOverride {
-  completed: boolean;
-  notes?: string;
-  customVisit?: Visit;
-}
-
-interface PersistedStoreState {
-  isOnline?: boolean;
-  households?: Household[];
-  visits?: Visit[];
-  referrals?: Referral[];
-  chatMessages?: ChatMessage[];
-  language?: LangCode;
-  activeAshaId?: string;
-  hasConfirmedSession?: boolean;
-  areaScope?: AreaScope;
-  voiceInputEnabled?: boolean;
-  readAloudEnabled?: boolean;
-  voiceLanguage?: VoiceLangCode;
-  lastSyncTime?: string | null;
-  localHouseholds?: Record<string, Household>;
-  pendingHouseholdIds?: string[];
-  visitOverrides?: Record<string, VisitOverride>;
-  pendingVisitSyncIds?: string[];
-  pendingReferralIds?: string[];
-  referralOverrides?: Record<string, Partial<Referral> & { customReferral?: Referral }>;
-}
 
 export interface PendingSyncBreakdown {
   households: number;
@@ -266,7 +246,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => {
         if (!raw) return;
-        const saved = JSON.parse(raw) as PersistedStoreState;
+        const saved = parsePersistedStoreState(
+          raw,
+          HC05_ASHAS.map((a) => a.id)
+        );
         if (typeof saved.isOnline === 'boolean') {
           bootOnline = saved.isOnline;
           setIsOnline(saved.isOnline);
@@ -306,13 +289,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         }
         if (saved.chatMessages) setChatMessages(saved.chatMessages);
         if (saved.language) setLanguage(saved.language);
-        if (saved.activeAshaId && HC05_ASHAS.some((a) => a.id === saved.activeAshaId)) {
+        if (saved.activeAshaId) {
           setActiveAshaId(saved.activeAshaId);
         }
         if (typeof saved.hasConfirmedSession === 'boolean') {
           setHasConfirmedSession(saved.hasConfirmedSession);
         }
-        if (saved.areaScope === 'my_villages' || saved.areaScope === 'all_chandrapuri') {
+        if (saved.areaScope) {
           setAreaScope(saved.areaScope);
         }
         if (typeof saved.voiceInputEnabled === 'boolean') {
@@ -321,17 +304,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (typeof saved.readAloudEnabled === 'boolean') {
           setReadAloudEnabled(saved.readAloudEnabled);
         }
-        if (
-          saved.voiceLanguage === 'auto' ||
-          saved.voiceLanguage === 'en' ||
-          saved.voiceLanguage === 'te' ||
-          saved.voiceLanguage === 'hi'
-        ) {
+        if (saved.voiceLanguage) {
           setVoiceLanguage(saved.voiceLanguage);
         }
         if (saved.lastSyncTime) {
-          const parsed = new Date(saved.lastSyncTime);
-          if (!Number.isNaN(parsed.getTime())) setLastSyncTime(parsed);
+          setLastSyncTime(new Date(saved.lastSyncTime));
         }
       })
       .catch(() => {})
@@ -600,14 +577,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const addHousehold = useCallback(
     (h: Household) => {
-      setHouseholds((prev) => [h, ...prev]);
-      setLocalHouseholds((prev) => ({ ...prev, [h.id]: h }));
-      setPendingHouseholdIds((prev) => (prev.includes(h.id) ? prev : [...prev, h.id]));
+      const cleanId = typeof h.id === 'string' ? h.id.trim() : '';
+      if (!cleanId) return;
+      const normalized = cleanId === h.id ? h : { ...h, id: cleanId };
+      setHouseholds((prev) => upsertById(prev, normalized));
+      setLocalHouseholds((prev) => ({ ...prev, [cleanId]: normalized }));
+      setPendingHouseholdIds((prev) => (prev.includes(cleanId) ? prev : [...prev, cleanId]));
 
       if (isOnline) {
-        void createHouseholdInBackend(h).then((res) => {
+        void createHouseholdInBackend(normalized).then((res) => {
           if (res) {
-            setPendingHouseholdIds((prev) => prev.filter((id) => id !== h.id));
+            setPendingHouseholdIds((prev) => prev.filter((id) => id !== cleanId));
             setBackendConnected(true);
           } else {
             setBackendConnected(false);
@@ -660,18 +640,24 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addVisit = useCallback((v: Visit) => {
-    setVisits((prev) => [v, ...prev]);
+    const cleanId = typeof v.id === 'string' ? v.id.trim() : '';
+    if (!cleanId) return;
+    const normalized = cleanId === v.id ? v : { ...v, id: cleanId };
+    setVisits((prev) => upsertById(prev, normalized));
     setVisitOverrides((prev) => ({
       ...prev,
-      [v.id]: { completed: v.completed, notes: v.notes, customVisit: v },
+      [cleanId]: { completed: normalized.completed, notes: normalized.notes, customVisit: normalized },
     }));
-    setPendingVisitSyncIds((prev) => (prev.includes(v.id) ? prev : [...prev, v.id]));
+    setPendingVisitSyncIds((prev) => (prev.includes(cleanId) ? prev : [...prev, cleanId]));
   }, []);
 
   const addReferral = useCallback(
     (r: Referral) => {
-      const normalized: Referral = !isOnline && r.status === 'pending' ? { ...r, status: 'queued' } : r;
-      setReferrals((prev) => [normalized, ...prev]);
+      const cleanId = typeof r.id === 'string' ? r.id.trim() : '';
+      if (!cleanId) return;
+      const base = cleanId === r.id ? r : { ...r, id: cleanId };
+      const normalized: Referral = !isOnline && base.status === 'pending' ? { ...base, status: 'queued' } : base;
+      setReferrals((prev) => upsertById(prev, normalized));
       setReferralOverrides((prev) => ({
         ...prev,
         [normalized.id]: { customReferral: normalized, status: normalized.status },
@@ -759,29 +745,51 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [activeAshaId]
   );
 
-  const confirmSession = useCallback((ashaId?: string, scope: AreaScope = 'my_villages') => {
-    if (ashaId && HC05_ASHAS.some((a) => a.id === ashaId)) {
-      setActiveAshaId(ashaId);
-    }
-    setAreaScope(scope);
-    setHasConfirmedSession(true);
-  }, []);
+  const selectActiveAshaId = useCallback(
+    (id: string) => {
+      if (!HC05_ASHAS.some((a) => a.id === id)) return;
+      if (id !== activeAshaId) {
+        setActiveAshaId(id);
+        setChatMessages([]);
+        setAreaScope('my_villages');
+        setSyncError(null);
+        setLastSyncSummary(null);
+      }
+    },
+    [activeAshaId]
+  );
+
+  const confirmSession = useCallback(
+    (ashaId?: string, scope: AreaScope = 'my_villages') => {
+      if (ashaId && HC05_ASHAS.some((a) => a.id === ashaId) && ashaId !== activeAshaId) {
+        setActiveAshaId(ashaId);
+        setChatMessages([]);
+        setSyncError(null);
+        setLastSyncSummary(null);
+      }
+      setAreaScope(scope);
+      setHasConfirmedSession(true);
+    },
+    [activeAshaId]
+  );
 
   const endSession = useCallback(() => {
     setHasConfirmedSession(false);
+    setChatMessages([]);
+    setAreaScope('my_villages');
+    setSyncError(null);
+    setLastSyncSummary(null);
   }, []);
 
-  const scopedHouseholds = useMemo(() => {
-    if (areaScope === 'all_chandrapuri') return households;
-    return households.filter(
-      (h) => activeAsha.villages.includes(h.village) || h.ashaId === activeAsha.id
-    );
-  }, [households, areaScope, activeAsha]);
+  const scopedHouseholds = useMemo(
+    () => scopeHouseholdsForWorker(households, activeAsha, areaScope),
+    [households, areaScope, activeAsha]
+  );
 
-  const scopedVisits = useMemo(() => {
-    if (areaScope === 'all_chandrapuri') return visits;
-    return visits.filter((v) => activeAsha.villages.includes(v.village));
-  }, [visits, areaScope, activeAsha]);
+  const scopedVisits = useMemo(
+    () => scopeVisitsForWorker(visits, activeAsha, areaScope),
+    [visits, areaScope, activeAsha]
+  );
 
   const value = useMemo<AppStore>(
     () => ({
@@ -804,7 +812,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setLanguage,
       ashaWorkers: HC05_ASHAS,
       activeAsha,
-      setActiveAshaId,
+      setActiveAshaId: selectActiveAshaId,
       storageLoaded: loaded,
       hasConfirmedSession,
       areaScope,
@@ -851,6 +859,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       resetLocalCache,
       language,
       activeAsha,
+      selectActiveAshaId,
       loaded,
       hasConfirmedSession,
       areaScope,

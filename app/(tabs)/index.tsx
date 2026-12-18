@@ -10,6 +10,7 @@ import {
   VisitRow,
 } from '@/components/ui';
 import { t } from '@/data/i18n';
+import { scopeReferralsForWorker } from '@/services/sessionPersistence';
 import { palette, radius, spacing } from '@/theme';
 import { useAppStore } from '@/store/appStore';
 import { router } from 'expo-router';
@@ -51,7 +52,9 @@ export default function HomeScreen() {
   } = useAppStore();
 
   const completedToday = scopedVisits.filter((v) => v.completed).length;
-  const openReferrals = referrals.filter((r) => r.status !== 'completed').length;
+  const openReferrals = scopeReferralsForWorker(referrals, activeAsha, areaScope).filter(
+    (r) => r.status !== 'completed'
+  ).length;
   const totalHouseholds = scopedHouseholds.length;
   const highRisk = scopedHouseholds.filter((h) => h.highRisk).length;
 
@@ -95,13 +98,13 @@ export default function HomeScreen() {
     {
       label: 'AI Assistant',
       icon: <Bot size={22} color="#FFFFFF" strokeWidth={2} />,
-      bg: '#14523F',
+      bg: '#4F46E5',
       href: '/(tabs)/assistant' as const,
     },
     {
       label: 'Add Household',
       icon: <Home size={22} color="#FFFFFF" strokeWidth={2} />,
-      bg: '#0F766E',
+      bg: '#4338CA',
       href: '/(tabs)/add-household' as const,
     },
     {
@@ -178,7 +181,7 @@ export default function HomeScreen() {
             value={`${completedToday}/${scopedVisits.length}`}
             label={t('visitsDoneToday', language)}
             tone="teal"
-            icon={<ClipboardList size={18} color="#0F766E" strokeWidth={2} />}
+            icon={<ClipboardList size={18} color="#6D28D9" strokeWidth={2} />}
           />
         </TouchableOpacity>
         <TouchableOpacity
@@ -221,7 +224,7 @@ export default function HomeScreen() {
             </View>
           </View>
           <View style={styles.triagePills}>
-            <View style={[styles.triagePill, { backgroundColor: visSummary.overdue > 0 ? '#FEE2E2' : '#F1F5F3' }]}>
+            <View style={[styles.triagePill, { backgroundColor: visSummary.overdue > 0 ? '#FEE2E2' : '#F1F5F9' }]}>
               <Text style={[styles.triageNum, { color: visSummary.overdue > 0 ? '#B91C1C' : palette.textSecondary }]}>
                 {visSummary.overdue}
               </Text>
@@ -231,11 +234,11 @@ export default function HomeScreen() {
               <Text style={[styles.triageNum, { color: '#B45309' }]}>{visSummary.dueToday}</Text>
               <Text style={styles.triageLabel}>Due Today</Text>
             </View>
-            <View style={[styles.triagePill, { backgroundColor: '#CCFBF1' }]}>
-              <Text style={[styles.triageNum, { color: '#0F766E' }]}>{visSummary.dueWeek}</Text>
+            <View style={[styles.triagePill, { backgroundColor: '#EEF2FF' }]}>
+              <Text style={[styles.triageNum, { color: '#4338CA' }]}>{visSummary.dueWeek}</Text>
               <Text style={styles.triageLabel}>This Week</Text>
             </View>
-            <View style={[styles.triagePill, { backgroundColor: visSummary.p1Pending > 0 ? '#FEE2E2' : '#E7F3EC' }]}>
+            <View style={[styles.triagePill, { backgroundColor: visSummary.p1Pending > 0 ? '#FEE2E2' : '#EEF2FF' }]}>
               <Text style={[styles.triageNum, { color: visSummary.p1Pending > 0 ? '#DC2626' : palette.primary }]}>
                 {visSummary.p1Pending}
               </Text>
@@ -559,7 +562,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
   },

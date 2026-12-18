@@ -56,6 +56,7 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/పక్కటెముకలు\s*లోపలికి\s*లాగ[డంం]?|పక్కటెముకలు\s*పడ[డంం]?/g, ' chest indrawing '],
   [/పాలు\s*తాగడం\s*లేదు|పాలు\s*తాగలేకపోతున్నా|తాగలేకపోతున్న/g, ' not able to breastfeed drink '],
   [/తల్లి\s*పాలు|రొమ్ము\s*పాలు/g, ' breastfeeding '],
+  [/చల్లగా(?:\s*(?:ఉంది|ఉన్నది|ఉన్నాడు|ఉంటుంది))?/g, ' cold to touch hypothermia '],
   [/వేగంగా\s*శ్వాస|ఊపిరి\s*ఆడట్లేదు|ఊపిరి\s*ఆడకపోవడం|ఆయాసం/g, ' fast breathing difficulty breathing '],
   [/శ్వాస|ఊపిరి/g, ' breathing '],
   [/రక్తస్రావం|రక్తం\s*కారుతోంది|రక్తం\s*వస్తోంది|బ్లీడింగ్/g, ' bleeding '],
@@ -67,7 +68,7 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/విరేచనాలు|భేదులు|నీళ్ళ\s*విరేచనాలు/g, ' diarrhoea '],
   [/జ్వరంగా|జ్వరము|జ్వరం|తాపం/g, ' fever '],
   [/దగ్గు/g, ' cough '],
-  [/తలనొప్పి/g, ' severe headache '],
+  [/తల\s*నొప్పి/g, ' severe headache '],
   [/చూపు\s*మసక|మసక/g, ' blurred vision '],
   [/వాపు/g, ' swelling '],
   [/ఛాతీ\s*నొప్పి/g, ' chest pain '],
@@ -76,7 +77,10 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/పాము\s*కాటు/g, ' snakebite '],
   [/విషం/g, ' poisoning '],
   [/సుగర్|షుగర్|మధుమేహం/g, ' diabetes sugar '],
-  [/రక్తపోటు|బిపి/g, ' BP hypertension '],
+  [/అధిక\s*(?:రక్తపోటు|రత్తపోటు|బిపి)|ఎక్కువ\s*(?:రక్తపోటు|రత్తపోటు|బిపి)|హై\s*బిపి/g, ' high BP '],
+  [/రక్తపోటు|రత్తపోటు|బిపి/g, ' BP hypertension '],
+  [/మూత్రం\s*(?:తక్కువ|రావడం\s*లేదు)/g, ' reduced urine '],
+  [/వణుకు|చెమట|కళ్ళు\s*తిరగడం/g, ' tremors sweating dizzy '],
   [/రక్తహీనత|హెచ్‌?బి|హిమోగ్లోబిన్/g, ' anaemia Hb '],
   [/పారాసిటమాల్/g, ' paracetamol '],
   [/యాంటీబయాటిక్|యాంటీబయాటిక్స్/g, ' antibiotic '],
@@ -85,15 +89,22 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/సిరప్/g, ' syrup '],
   [/ఇంజెక్షన్/g, ' injection '],
   [/ఓఆర్ఎస్/g, ' ORS '],
+  [/ద్రావణం/g, ' solution '],
   [/జింక్/g, ' zinc '],
   [/ఐఎఫ్ఎ/g, ' IFA '],
   [/కాల్షియం/g, ' calcium '],
-  [/బిసిజి/g, ' BCG '],
+  [/బిసిజి|బీసీజీ|బి\.?సి\.?జి/g, ' BCG '],
   [/పెంటా/g, ' Penta '],
   [/ఓపివి|పోలియో/g, ' OPV polio '],
   [/మీజిల్స్/g, ' MR '],
   [/టిడి/g, ' Td '],
-  [/టీకాలు?|వ్యాక్సిన్/g, ' vaccine immunisation '],
+  [/ఏఎన్‌?సీ|ఏఎన్సి|ఏన్సీ/g, ' ANC '],
+  [/పరీక్ష(?:లు)?|చెకప్/g, ' check-up check-ups '],
+  [/ఎన్ని/g, ' how many '],
+  [/టీకా(?:లు)?|వ్యాక్సిన్/g, ' vaccine immunisation '],
+  [/లీటరు|లీటర్/g, ' litre '],
+  [/నీరు|నీటి(?:లో)?|నీళ్ళు/g, ' water '],
+  [/తయారు\s*(?:చేయాలి|చేయడం)/g, ' how to prepare '],
   [/ఎంయుఎసి/g, ' MUAC '],
   [/పోషకాహార\s*లోపం/g, ' malnutrition '],
   [/హెచ్‌?బిఎన్‌?సి/g, ' HBNC '],
@@ -102,7 +113,15 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/టిబి|క్షయ/g, ' TB '],
   [/(\d+)\s*(?:రోజులు|రోజుల|రోజు)\s*(?:నుండి|నుంచి)/g, ' for $1 days '],
   [/(\d+)\s*(?:వారాలు|వారాల|వారం)\s*(?:నుండి|నుంచి)/g, ' for $1 weeks '],
+  [/(\d+(?:\.\d+)?)\s*(?:నెలలు|నెలల|నెల)\s*లోపు/g, ' under $1 months '],
   [/(\d+)\s*(?:నెలలు|నెలల|నెల)\s*(?:నుండి|నుంచి)/g, ' for $1 months '],
+  [/(?:^|\s)ఒక(?=\s|$)/g, ' 1 '],
+  [/(?:^|\s)రెండు(?=\s|$)/g, ' 2 '],
+  [/(?:^|\s)మూడు(?=\s|$)/g, ' 3 '],
+  [/(?:^|\s)నాలుగు(?=\s|$)/g, ' 4 '],
+  [/(?:^|\s)ఐదు(?=\s|$)/g, ' 5 '],
+  [/(?:^|\s)ఆరు(?=\s|$)/g, ' 6 '],
+  [/లోపు/g, ' under '],
   [/పాప[కికు]?|బాబు[కికు]?|బిడ్డ[కికు]?|శిశువు[కికు]?/g, ' baby '],
   [/పిల్లవాడి?[కికు]?|పిల్ల[లకికు]*/g, ' child '],
   [/సంవత్సరాలు|సంవత్సరాల|వయసు|వయస్సు|ఏళ్ళు|ఏళ్ల/g, ' years old '],
@@ -134,6 +153,75 @@ const TELUGU_TO_HC05_TERMS: [RegExp, string][] = [
   [/\b(naku|naaku|nenu|na|maa|ma|undi|unnadi|vachindi|cheyali)\b/gi, ' '],
 ];
 
+const HINDI_TO_HC05_TERMS: [RegExp, string][] = [
+  [/नवजात\s*शिशु/g, ' newborn '],
+  [/नवजात/g, ' newborn '],
+  [/गर्भवती(?:\s*(?:महिला|स्त्री))?/g, ' pregnant woman '],
+  [/प्रसव\s*के\s*बाद/g, ' after delivery postpartum '],
+  [/प्रसूता/g, ' after delivery postpartum '],
+  [/प्रसव/g, ' delivery '],
+  [/पसलियां\s*(?:धंस|अंदर)/g, ' chest indrawing '],
+  [/दूध\s*नहीं\s*पी/g, ' not able to breastfeed drink '],
+  [/स्तनपान/g, ' breastfeeding '],
+  [/ठंडा\s*लग\s*रहा|छूने\s*पर\s*ठंडा/g, ' cold to touch hypothermia '],
+  [/तेज़\s*सांस|सांस\s*लेने\s*में\s*तकलीफ|सांस\s*फूल/g, ' difficulty breathing fast breathing '],
+  [/सांस/g, ' breathing '],
+  [/रक्तस्राव|तेज़\s*खून|खून\s*बह/g, ' heavy bleeding '],
+  [/खून/g, ' blood '],
+  [/मूर्छा|दौरे|झटके/g, ' convulsions fits '],
+  [/बेहोश/g, ' unconscious '],
+  [/गर्दन\s*अकड़/g, ' stiff neck '],
+  [/उल्टी|उल्टियां/g, ' vomiting '],
+  [/दस्त/g, ' diarrhoea '],
+  [/बुखार|ज्वर|ताप/g, ' fever '],
+  [/खांसी/g, ' cough '],
+  [/सिर\s*दर्द/g, ' severe headache '],
+  [/धुंधला\s*दिख/g, ' blurred vision '],
+  [/सूजन/g, ' swelling '],
+  [/सीने\s*में\s*दर्द|छाती\s*में\s*दर्द/g, ' chest pain '],
+  [/पेट\s*दर्द/g, ' abdominal pain '],
+  [/पीलिया/g, ' jaundice '],
+  [/सांप\s*काट/g, ' snakebite '],
+  [/ज़हर/g, ' poisoning '],
+  [/शुगर|मधुमेह/g, ' diabetes sugar '],
+  [/(?:तेज़|अधिक|ज्यादा|उच्च|हाई)\s*(?:बी\s*पी|रक्तचाप|रक्तदाब|ब्लड\s*प्रेशर)/g, ' high BP '],
+  [/बी\s*पी|रक्तचाप|रक्तदाब|ब्लड\s*प्रेशर/g, ' BP hypertension '],
+  [/पेशाब\s*(?:कम|नहीं)/g, ' reduced urine '],
+  [/खून\s*की\s*कमी|हीमोग्लोबिन/g, ' anaemia Hb '],
+  [/पैरासिटामोल/g, ' paracetamol '],
+  [/एंटीबायोटिक/g, ' antibiotic '],
+  [/दवा|दवाई|गोली/g, ' medicine '],
+  [/खुराक|डोज़/g, ' dose '],
+  [/ओआरएस/g, ' ORS '],
+  [/जिंक/g, ' zinc '],
+  [/आयरन/g, ' IFA '],
+  [/कैल्शियम/g, ' calcium '],
+  [/टीका|टीके|टीकाकरण/g, ' vaccine immunisation '],
+  [/बीसीजी|बी\.?सी\.?जी/g, ' BCG '],
+  [/एएनसी/g, ' ANC '],
+  [/जांच(?:ें)?|चेकअप/g, ' check-up check-ups '],
+  [/कम\s*से\s*कम/g, ' minimum at least '],
+  [/कितनी|कितने/g, ' how many '],
+  [/कब/g, ' when '],
+  [/बच्चे|बच्चा|शिशु/g, ' baby child '],
+  [/(?:^|\s)एक(?=\s|$)/g, ' 1 '],
+  [/(?:^|\s)दो(?=\s|$)/g, ' 2 '],
+  [/(?:^|\s)तीन(?=\s|$)/g, ' 3 '],
+  [/(?:^|\s)चार(?=\s|$)/g, ' 4 '],
+  [/(?:^|\s)(?:पांच|पाँच)(?=\s|$)/g, ' 5 '],
+  [/(?:^|\s)छह(?=\s|$)/g, ' 6 '],
+  [/से\s*कम/g, ' under '],
+  [/महीने|महीना|माह/g, ' months '],
+  [/सप्ताह|हफ्ते/g, ' weeks '],
+  [/दिनों|दिन/g, ' days '],
+  [/साल|वर्ष/g, ' years old '],
+  [/कैसे\s*बनाएं|कैसे\s*तैयार\s*करें/g, ' how to prepare '],
+  [/घोल/g, ' solution '],
+  [/लीटर/g, ' litre '],
+  [/पानी/g, ' water '],
+  [/[\u0900-\u097F]+/g, ' '],
+];
+
 const VACCINE_OR_NON_FEVER_PROTOCOL_RE =
   /\b(vaccin|immun|bcg|penta|opv|polio|rvv|fipv|pcv|mr\b|dpt|hpv|td\b|tetanus|anc\b|antenatal|checkup|muac|sam|mam|oedema|diarrhoea|ors|zinc|hbnc|kmc|bp\b|sugar|diabetes|hypertension)\b/i;
 
@@ -149,7 +237,7 @@ const EXPLICIT_OUT_OF_SCOPE_DOSE_OR_TEST_RE =
   /\b(paracetamol|antibiotic|amoxicillin|azithromycin|cefixime|ibuprofen|syrup|dose|dosage|mg|ml|tablet|dengue|typhoid|tb|hiv|salary|leave)\b/i;
 
 const EXPLICIT_DANGER_CONTEXT_RE =
-  /\b(unconscious|fits|convulsion|seizure|bleeding|stiff\s*neck|vomits?\s*everything|unable\s*to\s*drink|not\s*able\s*to|chest\s*indrawing|chest\s*pain|blurred\s*vision|shortness\s*of\s*breath|difficulty\s*breathing|lethargic|drowsy|snakebite|poison|1[4-9]\d\/\d+|[2-9]\d{2}\/\d+|3[89](\.\d+)?\s*c|4[0-2](\.\d+)?\s*c|10[0-6](\.\d+)?\s*f|more\s*than\s*7\s*days|[89]\s*days|\d{2,}\s*days)\b/i;
+  /\b(unconscious|fits|convulsion|seizure|bleeding|stiff\s*neck|vomits?\s*everything|unable\s*to\s*drink|not\s*able\s*to|chest\s*indrawing|chest\s*pain|blurred\s*vision|shortness\s*of\s*breath|difficulty\s*breathing|lethargic|drowsy|snakebite|poison|high\s*bp|high\s*blood\s*pressure|reduced\s*urine|glucometer.*hi|tremor|sweating|shaky|dizz|visibly\s*wasted|weak\s*to\s*suck|1[4-9]\d\/\d+|[2-9]\d{2}\/\d+|3[89](\.\d+)?\s*c|4[0-2](\.\d+)?\s*c|10[0-6](\.\d+)?\s*f|more\s*than\s*7\s*days|[89]\s*days|\d{2,}\s*days)\b/i;
 
 const ADULT_AGE_RE = /\b(?:i\s+am|i'?m|age(?:\s+is)?|aged)?\s*(\d{2})\s*(?:years?|yrs?|yo|y)?\s*(?:old)?\b/gi;
 
@@ -167,6 +255,7 @@ const SYMPTOM_FILLER_RE =
  */
 function isYoungInfantSubject(text: string): boolean {
   if (INFANT_UNDER_2M_TERM_RE.test(text)) return true;
+  if (/\b(?:under|below|less\s*than|<)\s*(?:2|1\.?\d*|two)\s*months?\b/i.test(text)) return true;
 
   for (const m of text.matchAll(/\b(\d+(?:\.\d+)?)\s*(month|months|week|weeks|day|days)\b/gi)) {
     const idx = m.index ?? 0;
@@ -220,6 +309,11 @@ export function prepareProtocolQuery(
   let mapped = trimmed;
   if (hasTeluguInput) {
     for (const [pattern, replacement] of TELUGU_TO_HC05_TERMS) {
+      mapped = mapped.replace(pattern, replacement);
+    }
+  }
+  if (hasHindiInput) {
+    for (const [pattern, replacement] of HINDI_TO_HC05_TERMS) {
       mapped = mapped.replace(pattern, replacement);
     }
   }
@@ -314,10 +408,17 @@ export function formatGroundedProtocolResponse(
   res: AskApiShape,
   prep: PreparedProtocolQuery
 ): AskApiShape {
+  const safeAnswer = typeof res?.answer === 'string' ? res.answer : '';
+  const safeCitations = Array.isArray(res?.citations) ? res.citations : [];
+  const safeRes: AskApiShape = {
+    ...res,
+    answer: safeAnswer,
+    citations: safeCitations,
+  };
   const sids =
-    res.cited_section_ids && res.cited_section_ids.length > 0
-      ? res.cited_section_ids
-      : res.citations.map((c) => c.section_id).filter((s): s is string => Boolean(s));
+    Array.isArray(safeRes.cited_section_ids) && safeRes.cited_section_ids.length > 0
+      ? safeRes.cited_section_ids
+      : safeCitations.map((c) => c.section_id).filter((s): s is string => Boolean(s));
 
   // In HC05 ESC-4.3 & IMM-3.1, any fever (feels hot or > 99 °F / 37.2 °C) in an infant under 2 months is a newborn danger sign -> refer immediately to SNCU.
   if (prep.youngInfantUnder2mFever && !res.escalated && !res.refused) {
@@ -395,20 +496,20 @@ export function formatGroundedProtocolResponse(
 
   const localized = translateMessageToLanguage(
     {
-      rawEnglishAnswer: res.answer,
-      text: res.answer,
+      rawEnglishAnswer: safeAnswer,
+      text: safeAnswer,
       citedSectionIds: sids,
-      citations: res.citations,
-      escalated: res.escalated,
-      refused: res.refused,
-      destination: res.destination,
+      citations: safeCitations,
+      escalated: Boolean(safeRes.escalated),
+      refused: Boolean(safeRes.refused),
+      destination: safeRes.destination,
     },
     prep.replyLanguage
   );
 
   return {
-    ...res,
-    rawEnglishAnswer: res.answer,
+    ...safeRes,
+    rawEnglishAnswer: safeAnswer,
     replyLanguage: prep.replyLanguage,
     answer: localized,
   };

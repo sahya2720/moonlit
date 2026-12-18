@@ -186,7 +186,7 @@ export default function ProfileScreen() {
         <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowBetween}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: isOnline ? '#E7F3EC' : '#FEF3C7' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: isOnline ? '#EEF2FF' : '#FEF3C7' }]}>
                 {isOnline ? (
                   <Wifi size={18} color={palette.primary} strokeWidth={2} />
                 ) : (
@@ -209,7 +209,7 @@ export default function ProfileScreen() {
           </View>
           <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: '#EEF2FF' }]}>
                 <CloudUpload size={18} color={palette.primary} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
@@ -294,7 +294,7 @@ export default function ProfileScreen() {
         <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowBetween}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: '#EEF2FF' }]}>
                 <Mic size={18} color={palette.primary} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
@@ -311,7 +311,7 @@ export default function ProfileScreen() {
           </View>
           <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
             <View style={styles.rowStart}>
-              <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+              <View style={[styles.rowIcon, { backgroundColor: '#EEF2FF' }]}>
                 <Bot size={18} color={palette.primary} strokeWidth={2} />
               </View>
               <View style={{ flex: 1 }}>
@@ -408,7 +408,7 @@ export default function ProfileScreen() {
         </View>
         <Card style={{ marginHorizontal: spacing.lg }}>
           <View style={styles.rowStart}>
-            <View style={[styles.rowIcon, { backgroundColor: '#E7F3EC' }]}>
+            <View style={[styles.rowIcon, { backgroundColor: '#EEF2FF' }]}>
               <Database size={18} color={palette.primary} strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
@@ -420,8 +420,8 @@ export default function ProfileScreen() {
             </View>
           </View>
           <View style={[styles.rowStart, { marginTop: spacing.md }]}>
-            <View style={[styles.rowIcon, { backgroundColor: '#F0F7F3' }]}>
-              <Cloud size={18} color="#0F766E" strokeWidth={2} />
+            <View style={[styles.rowIcon, { backgroundColor: '#F5F3FF' }]}>
+              <Cloud size={18} color="#4338CA" strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle}>
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: spacing.sm,
     paddingVertical: 7,
     borderRadius: 8,
@@ -630,9 +630,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: radius.sm,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#EEF2FF',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#C7D2FE',
   },
   refreshBtnText: {
     fontSize: 13,
@@ -710,7 +710,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: palette.background,
   },
-  languageBtnActive: { borderColor: palette.primary, backgroundColor: '#E7F3EC' },
+  languageBtnActive: { borderColor: palette.primary, backgroundColor: '#EEF2FF' },
   voiceOptionBtn: {
     flex: 1,
     paddingVertical: 9,
@@ -733,9 +733,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#EEF2FF',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#C7D2FE',
   },
   voiceTestBtnActive: {
     backgroundColor: palette.primary,
@@ -771,7 +771,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(20, 40, 32, 0.55)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,
@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
   },
   workerOptionActive: {
     borderColor: palette.primary,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
   },
   workerName: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: palette.textPrimary },
   workerVillages: { fontSize: 12, fontFamily: 'Inter-Regular', color: palette.textSecondary, marginTop: 2 },

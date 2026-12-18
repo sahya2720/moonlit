@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import os
 import re
 import statistics
 import sys
@@ -23,6 +22,7 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.escalation import check_escalation
+from app.footprint import measure_memory_mb
 from app.guardrails import check_guardrails
 from app.rag import OfflineProtocolRAG
 from app.register import (
@@ -32,11 +32,6 @@ from app.register import (
     generate_vis_visit_rows,
     load_or_create_register,
 )
-
-try:
-    import psutil  # type: ignore
-except ImportError:
-    psutil = None
 
 
 ESCALATION_CASES = [
@@ -170,9 +165,10 @@ def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
     if visit_csv_out is not None:
         write_h5_visit_list_csv(visit_csv_out, households=households)
 
-    rss_mb = 0.0
-    if psutil is not None:
-        rss_mb = psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
+    mem = measure_memory_mb()
+    rss_mb = mem.get("current_rss_mb")
+    peak_ram_mb = mem.get("peak_ram_mb")
+    mem_method = mem.get("ram_measurement_method", "unavailable")
 
     corpus_kb = rag.corpus_size_bytes() / 1024
     p50 = statistics.median(latencies_ms)
@@ -188,7 +184,9 @@ def run_evaluation(visit_csv_out: Optional[Path] = None) -> int:
         print(f"VIS Dev Validation  : F1={vf1:.4f}, PriorityAcc={pacc:.4f}, Score={vis_score:.4f} (pred={n_pred}, truth={n_truth})")
     print(f"Cold Init Time      : {init_ms:.2f} ms")
     print(f"CPU Latency p50/p95 : {p50:.3f} ms / {p95:.3f} ms")
-    print(f"RSS Memory Footprint: {rss_mb:.2f} MB")
+    rss_str = f"{rss_mb:.2f} MB" if rss_mb is not None else "unavailable"
+    peak_str = f"{peak_ram_mb:.2f} MB" if peak_ram_mb is not None else "unavailable"
+    print(f"RSS / Peak RAM      : {rss_str} / {peak_str} ({mem_method})")
     print(f"Protocol Corpus Size: {corpus_kb:.2f} KB")
 
     if esc_passed != len(ESCALATION_CASES):

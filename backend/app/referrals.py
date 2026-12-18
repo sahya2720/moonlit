@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -29,18 +29,48 @@ class ReferralStore:
         self.referrals: List[Dict[str, Any]] = self._load()
 
     def _load(self) -> List[Dict[str, Any]]:
-        if self.store_path.exists():
-            return json.loads(self.store_path.read_text(encoding="utf-8"))
-        return []
+        if not self.store_path.exists():
+            return []
+        try:
+            raw = json.loads(self.store_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            return []
+        if not isinstance(raw, list):
+            return []
+        seen: set[str] = set()
+        loaded: List[Dict[str, Any]] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            rid = str(entry.get("id") or "").strip()
+            if rid:
+                if rid in seen:
+                    continue
+                seen.add(rid)
+            loaded.append(dict(entry))
+        return loaded
 
     def _save(self) -> None:
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
-        self.store_path.write_text(json.dumps(self.referrals, indent=2), encoding="utf-8")
+        tmp = self.store_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.referrals, indent=2), encoding="utf-8")
+        tmp.replace(self.store_path)
 
     def add(self, referral: Dict[str, Any]) -> Dict[str, Any]:
         item = dict(referral)
-        item.setdefault("createdAt", datetime.utcnow().strftime("%Y-%m-%d"))
+        rid = str(item.get("id") or "").strip()
+        if not rid:
+            raise ValueError("Referral id is required")
+        item["id"] = rid
+        item.setdefault("createdAt", datetime.now(timezone.utc).strftime("%Y-%m-%d"))
         item["smsSummary"] = build_compact_sms(item)
+
+        for idx, existing in enumerate(self.referrals):
+            if existing.get("id") == rid:
+                self.referrals[idx] = {**existing, **item}
+                self._save()
+                return self.referrals[idx]
+
         self.referrals.insert(0, item)
         self._save()
         return item
@@ -51,7 +81,7 @@ class ReferralStore:
         for r in self.referrals:
             if r.get("status") == "queued":
                 r["status"] = "pending"
-                r["smsSentAt"] = datetime.utcnow().isoformat()
+                r["smsSentAt"] = datetime.now(timezone.utc).isoformat()
                 flushed += 1
         if flushed:
             self._save()

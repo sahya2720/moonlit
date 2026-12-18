@@ -28,13 +28,13 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 const priorityColors: Record<string, string> = {
   high: '#DC2626',
   medium: '#B45309',
-  low: '#0F766E',
+  low: '#4338CA',
 };
 
 const priorityBg: Record<string, string> = {
   high: '#FEE2E2',
   medium: '#FEF3C7',
-  low: '#CCFBF1',
+  low: '#EEF2FF',
 };
 
 export function PriorityBadge({ priority }: { priority: string }) {
@@ -72,12 +72,21 @@ export function Chip({
       style={[
         styles.chip,
         active
-          ? { backgroundColor: tone === 'red' ? palette.error : palette.primary }
+          ? tone === 'red'
+            ? { backgroundColor: palette.error, borderColor: palette.error }
+            : { backgroundColor: '#EEF2FF', borderColor: '#6366F1' }
           : { backgroundColor: palette.surface },
       ]}
       activeOpacity={0.8}
     >
-      <Text style={[styles.chipText, active && { color: '#FFFFFF' }]}>{label}</Text>
+      <Text
+        style={[
+          styles.chipText,
+          active && { color: tone === 'red' ? '#FFFFFF' : '#3730A3', fontFamily: 'Inter-SemiBold' },
+        ]}
+      >
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -100,7 +109,7 @@ export function PrimaryButton({
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={[style]} disabled={!onPress}>
       <LinearGradient
-        colors={danger ? ['#DC2626', '#B91C1C'] : ['#1E7F66', '#14523F']}
+        colors={danger ? ['#DC2626', '#B91C1C'] : ['#4F46E5', '#3730A3']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={small ? styles.btnSmall : styles.btn}
@@ -134,16 +143,16 @@ export function StatCard({
   tone: 'green' | 'red' | 'amber' | 'teal';
 }) {
   const bg = {
-    green: '#E7F3EC',
+    green: '#EEF2FF',
     red: '#FEE2E2',
     amber: '#FEF3C7',
-    teal: '#CCFBF1',
+    teal: '#F5F3FF',
   }[tone];
   const fg = {
     green: palette.primary,
     red: '#DC2626',
     amber: '#B45309',
-    teal: '#0F766E',
+    teal: '#6D28D9',
   }[tone];
   return (
     <View style={[styles.statCard, { backgroundColor: bg }]}>
@@ -199,8 +208,8 @@ export function HouseholdCard({ h, onPress }: { h: Household; onPress: () => voi
                 </View>
               ) : null}
               {childCount > 0 ? (
-                <View style={[styles.cohortTag, { backgroundColor: '#CCFBF1' }]}>
-                  <Text style={[styles.cohortTagText, { color: '#0F766E' }]}>
+                <View style={[styles.cohortTag, { backgroundColor: '#EEF2FF' }]}>
+                  <Text style={[styles.cohortTagText, { color: '#4338CA' }]}>
                     {childCount} Child
                   </Text>
                 </View>
@@ -281,7 +290,7 @@ export function ScreenHeader({
 }) {
   return (
     <LinearGradient
-      colors={danger ? ['#DC2626', '#991B1B'] : ['#1E7F66', '#14523F']}
+      colors={danger ? ['#DC2626', '#991B1B'] : ['#4F46E5', '#3730A3']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.header}
@@ -307,7 +316,7 @@ export function MockBanner({ label = 'MOCK DATA' }: { label?: string }) {
 
 export function StatusPill({ online, label }: { online: boolean; label: string }) {
   return (
-    <View style={[styles.pill, { backgroundColor: online ? '#E7F3EC' : '#FEF3C7' }]}>
+    <View style={[styles.pill, { backgroundColor: online ? '#EEF2FF' : '#FEF3C7' }]}>
       <View style={[styles.dot, { backgroundColor: online ? palette.primary : '#B45309' }]} />
       <Text style={[styles.pillText, { color: online ? palette.primary : '#B45309' }]}>{label}</Text>
     </View>
@@ -541,7 +550,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: '#E7EEE9',
+    borderColor: '#E2E8F0',
     ...shadow.card,
   },
   sectionTitle: {
@@ -616,7 +625,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -639,7 +648,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F1F5F3',
+    backgroundColor: '#F1F5F9',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
@@ -666,14 +675,14 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     marginBottom: spacing.sm,
     borderWidth: 1,
-    borderColor: '#E7EEE9',
+    borderColor: '#E2E8F0',
     ...shadow.card,
   },
   visitIcon: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -747,8 +756,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   statusLoading: {
-    backgroundColor: '#E7F3EC',
-    borderColor: '#C6E3D6',
+    backgroundColor: '#EEF2FF',
+    borderColor: '#C7D2FE',
   },
   statusWarn: {
     backgroundColor: '#FEF3C7',
@@ -775,7 +784,7 @@ const styles = StyleSheet.create({
   },
   scopeWrap: {
     flexDirection: 'row',
-    backgroundColor: '#E7EFEA',
+    backgroundColor: '#F1F5F9',
     borderRadius: 999,
     padding: 3,
     gap: 3,
@@ -790,7 +799,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   scopeBtnActive: {
-    backgroundColor: palette.primary,
+    backgroundColor: '#EEF2FF',
   },
   scopeText: {
     fontSize: 11,
@@ -798,7 +807,7 @@ const styles = StyleSheet.create({
     color: palette.textSecondary,
   },
   scopeTextActive: {
-    color: '#FFFFFF',
+    color: '#3730A3',
   },
   shellBar: {
     flexDirection: 'row',
@@ -818,7 +827,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 10,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     flexShrink: 1,
   },
   shellWorkerName: {

@@ -76,6 +76,16 @@ CODE_MIXED_SYNONYMS: Dict[str, List[str]] = {
     "gaddha": ["dent", "pit"],
     "dabao": ["press"],
     "chakkar": ["dizziness"],
+    "dizzy": ["dizziness"],
+    "giddiness": ["dizziness"],
+    "shaky": ["tremors"],
+    "shaking": ["tremors"],
+    "trembling": ["tremors"],
+    "kampan": ["tremors"],
+    "kapkapi": ["tremors"],
+    "paseena": ["sweating"],
+    "pasina": ["sweating"],
+    "hypoglycemia": ["hypoglycaemia"],
     "sar": ["headache"],
     "dard": ["pain"],
     "saans": ["breathing", "breaths"],
@@ -86,6 +96,7 @@ CODE_MIXED_SYNONYMS: Dict[str, List[str]] = {
     "sugar": ["diabetes"],
     "marij": ["patient"],
     "bp": ["hypertension"],
+    "raktchaap": ["blood", "pressure", "hypertension"],
     "dawai": ["medicine", "medicines"],
     "dawa": ["medicine", "medicines"],
     "band": ["stop"],
@@ -94,11 +105,12 @@ CODE_MIXED_SYNONYMS: Dict[str, List[str]] = {
     "rakhna": ["carry"],
     "chacha": ["men"],
     "aadmi": ["men"],
+    "man": ["men"],
     "namak": ["salt"],
     "exercise": ["physical", "activity"],
     "baithe": ["activity"],
     "jaanch": ["checkup", "screening"],
-    "checkup": ["check-up", "checked", "anc"],
+    "checkup": ["check-up", "checked"],
     "maana": ["means"],
     "chautha": ["4th"],
     "teesra": ["3rd"],
@@ -143,6 +155,7 @@ CODE_MIXED_SYNONYMS: Dict[str, List[str]] = {
     "tel": ["oil"],
     "nehlana": ["bathe", "bathing"],
     "nehla": ["bathe", "bathing"],
+    "bath": ["bathe", "bathing"],
     "lal": ["red", "ifa"],
     "goli": ["tablet"],
     "packet": ["packets"],
@@ -185,6 +198,10 @@ CODE_MIXED_SYNONYMS: Dict[str, List[str]] = {
     "pila": ["yellow"],
     "peela": ["yellow"],
     "peele": ["yellow"],
+    "peeli": ["yellow"],
+    "peeliya": ["jaundice"],
+    "piliya": ["jaundice"],
+    "aankh": ["eyes"],
     "green": ["green"],
     "khana": ["food", "complementary"],
     "upar": ["complementary"],
@@ -231,6 +248,16 @@ CODE_MIXED_SYNONYMS: Dict[str, List[str]] = {
     "रुकना": ["wait"],
     "महीने": ["months"],
     "माह": ["months"],
+    "ओआरएस": ["ors"],
+    "घोल": ["water", "prepare"],
+    "बनाएं": ["prepare"],
+    "बनाना": ["prepare"],
+    "कैसे": ["how"],
+    "जिंक": ["zinc"],
+    "बुखार": ["fever"],
+    "बीपी": ["blood", "pressure", "hypertension"],
+    "शुगर": ["diabetes"],
+    "टीकाकरण": ["immunisation"],
 }
 
 _STOPWORDS = {
@@ -576,12 +603,15 @@ class OfflineProtocolRAG:
         b = 0.75
         q_set = set(q_tokens)
         q_lower = _normalise_text(query)
-        # Identify high-IDF non-numeric domain anchors so specific vaccine/topic names drive ranking
+        # Identify high-IDF non-numeric domain anchors so specific vaccine/topic names drive ranking.
+        # Exclude generic demographic/age adjectives ("old", "adult", "person", "patient") so they
+        # do not distort ranking toward incidental word occurrences (e.g. IMM-4.1 "adult", VIS-5.2 "old").
+        _generic_demo = {"old", "adult", "person", "people", "patient"}
         raw_alpha = {
             t for t in re.findall(r"[a-z0-9]+(?:[-.][a-z0-9]+)*|[\u0900-\u097f]+", q_lower)
-            if not t.isdigit() and t not in _STOPWORDS
+            if not t.isdigit() and t not in _STOPWORDS and t not in _generic_demo
         }
-        alpha_tokens = [t for t in q_set if not t.isdigit()]
+        alpha_tokens = [t for t in q_set if not t.isdigit() and t not in _generic_demo]
         rare_anchors = {t for t in alpha_tokens if self.idf.get(t, 0.0) >= 2.5}
         very_rare_anchors = {t for t in alpha_tokens if self.idf.get(t, 0.0) >= 2.8}
         raw_rare_anchors = {t for t in raw_alpha if self.idf.get(t, 0.0) >= 2.8}
@@ -593,12 +623,67 @@ class OfflineProtocolRAG:
         is_vacc_query = bool(re.search(r"\b(?:tika|teeka|tike|tikakaran|vaccine|vaccin|immun|bcg|penta|opv|rvv|fipv|pcv|mr\b|dpt|td\b|hpv)\b", q_lower))
         is_preg_query = bool(re.search(r"\b(?:pregnan\w*|garbh\w*|trimester|anc|mahine\s*ki)\b", q_lower))
         is_postpartum_query = bool(re.search(r"\b(?:delivery|prasav|after\s*delivery|jachcha|postpartum)\b", q_lower))
+        has_bp_terms = bool(re.search(r"\b(?:bp|blood\s*pressure|hypertension|raktchaap)\b", q_lower)) or bool(
+            re.search(r"\b\d{2,3}/\d{2,3}\b", q_lower)
+        )
+        has_dm_terms = bool(
+            re.search(r"\b(?:diabetes|sugar|madhumeh|hba1c|glucostrip|rbs|fasting|hypoglyc[ae]mia)\b", q_lower)
+        )
         is_male_or_adult_ncd = bool(re.search(r"\b(?:chacha|aadmi|uncle|man|men)\b", q_lower)) and not is_preg_query
+        is_non_preg_ncd = (has_bp_terms or has_dm_terms) and not is_preg_query and not is_postpartum_query and not is_vis_query
         is_ncd_screen_who = bool(re.search(r"\b(?:bp|hypertension)\b", q_lower)) and bool(re.search(r"\b(?:sugar|diabetes)\b", q_lower)) and bool(re.search(r"\b(?:screening|jaanch)\b", q_lower)) and not bool(re.search(r"\b(?:\d{2,3}\/\d{2,3}|rbs|random\s*sugar\s*\d+)\b", q_lower))
         is_ncd_lifestyle = bool(re.search(r"\b(?:exercise|namak|salt|tobacco|alcohol|diet|lifestyle|baithe)\b", q_lower)) or ("salt" in q_set)
         is_bp_uncontrolled_on_meds = bool(re.search(r"\bbp\b", q_lower)) and bool(re.search(r"\b\d{2,3}\/\d{2,3}\b", q_lower)) and bool(re.search(r"\b(?:roz\s*le|taking|still|phir\s*bhi|fir\s*bhi)\b", q_lower)) and not is_preg_query
         is_stop_meds = bool(re.search(r"\b(?:dawai\s*band|stop\w*.*medicin|band\s*karna)\b", q_lower))
         is_carry_sweet = bool(re.search(r"\b(?:saath\s*me|hamesha|always\s*carry)\b", q_lower)) and bool(re.search(r"\b(?:sugar|diabetes)\b", q_lower))
+        is_hypoglycaemia_rag = has_dm_terms and bool(
+            re.search(
+                r"\b(?:shaky|shaking|tremors?|trembling|kampan|kapkapi|dizzy|dizziness|chakkar|sweating|paseena|pasina|misri|toffee|low\s*(?:blood\s*)?sugar|below\s*70|hypoglyc[ae]mia)\b",
+                q_lower,
+            )
+        )
+        is_bp_screening_ncd = (
+            has_bp_terms
+            and not is_preg_query
+            and not is_postpartum_query
+            and not is_vis_query
+            and not is_ncd_screen_who
+            and not is_bp_uncontrolled_on_meds
+            and not is_stop_meds
+            and not is_ncd_lifestyle
+            and not bool(
+                re.search(
+                    r"\b(?:monthly|every\s*month|har\s*mahine|follow[\s-]*up|known\s*patient|refill|medicines?\s*being\s*taken)\b",
+                    q_lower,
+                )
+            )
+        )
+        is_dm_regular_followup = (
+            has_dm_terms
+            and not is_preg_query
+            and not is_postpartum_query
+            and not is_vis_query
+            and not is_hypoglycaemia_rag
+            and not is_ncd_screen_who
+            and not is_stop_meds
+            and not is_carry_sweet
+            and not is_ncd_lifestyle
+            and bool(
+                re.search(
+                    r"\b(?:regular|checkup|check[\s-]*up|monthly|every\s*month|har\s*mahine|follow[\s-]*up|refill|kitne\s*din)\b",
+                    q_lower,
+                )
+            )
+        )
+        is_child_fever_query = (
+            bool(re.search(r"\b(?:fever|bukhar|taap|tap|jwaram)\b", q_lower))
+            and not is_vacc_query
+            and not is_preg_query
+            and not is_postpartum_query
+            and not is_vis_query
+            and not has_bp_terms
+            and not has_dm_terms
+        )
         is_pcv_gap = bool(re.search(r"\bpcv\b", q_lower)) and bool(re.search(r"\b(?:gap|minimum)\b", q_lower))
         is_dpt_second_booster = bool(re.search(r"\bdpt\b", q_lower)) and bool(re.search(r"\b(?:doosra|2nd|second|booster-2|5-6)\b", q_lower))
         is_under6m_muac = bool(re.search(r"\bmuac\b", q_lower)) and bool(re.search(r"\b[1-5]\s*(?:mahin\w*|months?|m)\b", q_lower))
@@ -661,6 +746,19 @@ class OfflineProtocolRAG:
                 score *= 0.35
             if is_male_or_adult_ncd and chunk.doc_id in {"NCD-1.2", "NCD-2.1"}:
                 score += 8.0
+            if is_hypoglycaemia_rag and chunk.doc_id == "NCD-2.3":
+                score += 26.0
+            if is_bp_screening_ncd and chunk.doc_id == "NCD-1.2":
+                score += 22.0
+            if is_dm_regular_followup and chunk.doc_id == "NCD-2.1":
+                score += 20.0
+            if is_child_fever_query:
+                if chunk.doc_id in {"CHD-2.1", "CHD-2.2"}:
+                    score += 14.0
+                    if chunk.doc_id == "CHD-2.1" and not re.search(r"\b(?:malaria|rdt|7\s*days|stiff)\b", q_lower):
+                        score += 3.0
+                elif chunk.doc_id == "CHD-2.3" and re.search(r"\b(?:malaria|rdt)\b", q_lower):
+                    score += 14.0
             if is_ncd_screen_who and chunk.doc_id == "NCD-1.1":
                 score += 16.0
             if is_ncd_lifestyle and chunk.doc_id == "NCD-3.1":
@@ -717,9 +815,14 @@ class OfflineProtocolRAG:
             # Escalation already ran first; down-weight ESC sections for non-escalation QA,
             # and down-weight VIS sections unless the worker asks about the visit list.
             if chunk.category == "esc":
-                score *= 0.55
-            elif chunk.category == "vis" and not is_vis_query:
-                score *= 0.75
+                score *= 0.40 if is_non_preg_ncd else 0.55
+            elif chunk.category == "vis" and not is_vis_query and not is_vis_ncd_blank:
+                score *= 0.35
+            if is_non_preg_ncd:
+                if chunk.category == "anc":
+                    score *= 0.25
+                elif chunk.category == "imm" and not is_vacc_query:
+                    score *= 0.20
 
             if score > 0:
                 hits.append(RetrievalHit(chunk=chunk, score=round(score, 4)))

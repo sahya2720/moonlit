@@ -57,7 +57,7 @@ const VISIT_TYPES: VisitType[] = [
 function visitIcon(type: string) {
   if (type.includes('ANC') || type.includes('Newborn'))
     return <Baby size={20} color={palette.primary} strokeWidth={2} />;
-  if (type.includes('Immun')) return <Syringe size={20} color="#0F766E" strokeWidth={2} />;
+  if (type.includes('Immun')) return <Syringe size={20} color="#4338CA" strokeWidth={2} />;
   if (type.includes('BP') || type.includes('Diabetes'))
     return <HeartPulse size={20} color="#DC2626" strokeWidth={2} />;
   if (type.includes('Growth')) return <Scale size={20} color="#B45309" strokeWidth={2} />;
@@ -67,7 +67,7 @@ function visitIcon(type: string) {
 function formatStatusLabel(status?: Visit['status']): { label: string; bg: string; fg: string } | null {
   if (status === 'overdue') return { label: 'OVERDUE', bg: '#FEE2E2', fg: '#B91C1C' };
   if (status === 'due_today') return { label: 'DUE TODAY', bg: '#FEF3C7', fg: '#B45309' };
-  if (status === 'due_this_week') return { label: 'DUE THIS WEEK', bg: '#CCFBF1', fg: '#0F766E' };
+  if (status === 'due_this_week') return { label: 'DUE THIS WEEK', bg: '#EEF2FF', fg: '#4338CA' };
   return null;
 }
 
@@ -266,7 +266,7 @@ export default function VisitsScreen() {
     return (
       <Card style={{ marginBottom: spacing.sm }}>
         <View style={styles.visitRow}>
-          <View style={[styles.visitIcon, v.completed && { backgroundColor: '#E7F3EC' }]}>
+          <View style={[styles.visitIcon, v.completed && { backgroundColor: '#EEF2FF' }]}>
             {v.completed ? <Check size={20} color={palette.primary} strokeWidth={2.5} /> : visitIcon(v.type)}
           </View>
           <View style={{ flex: 1 }}>
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   triageMini: {
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#E5EDE8',
+    backgroundColor: '#E2E8F0',
     overflow: 'hidden',
   },
   progressFill: { height: 10, borderRadius: 5, backgroundColor: palette.primary },
@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -701,7 +701,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   visPill: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
@@ -736,11 +736,11 @@ const styles = StyleSheet.create({
   },
   undoBtn: { backgroundColor: '#FEF3C7' },
   notesBtn: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
   },
   householdBtn: {
     flex: 0.75,
-    backgroundColor: '#F1F5F3',
+    backgroundColor: '#F1F5F9',
   },
   actionBtnText: { fontSize: 12, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
   modalOverlay: {

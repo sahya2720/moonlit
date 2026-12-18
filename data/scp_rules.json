@@ -1,0 +1,88 @@
+{
+  "version": "hc05-scp-1.0",
+  "section_id": "SCP-1.2",
+  "citation_title": "SCP — Scope of This Assistant and When to Redirect",
+  "citation_section": "SCP-1.2 Not covered — redirect to the doctor",
+  "authorized_kit_terms": [
+    "ors",
+    "zinc",
+    "ifa",
+    "lal goli",
+    "iron",
+    "folic",
+    "calcium",
+    "vitamin a",
+    "td",
+    "vaccine",
+    "tika",
+    "teeka"
+  ],
+  "messages": {
+    "pcpndt": "Out of Scope — Prohibited by Law (PC-PNDT Act): Foetal sex determination is illegal and must never be assisted. Every pregnancy needs full ANC (SCP-1.2).",
+    "family_planning": "Out of Scope: Family planning methods, contraceptives, and abortion services are outside these protocol summaries. Please refer the beneficiary to the ANM / Medical Officer (SCP-1.2).",
+    "admin": "Out of Scope: Administrative, incentive, app/login, and non-health topics are not covered in the clinical protocol book. Contact the block data manager or supervisor (SCP-1.2).",
+    "lab_or_surgery": "Out of Scope — Doctor Consultation Required: Reading lab/ultrasound/X-ray reports or surgical procedures are outside ASHA/ANM protocol scope. Consult the Medical Officer (SCP-1.2).",
+    "uncovered_condition": "Out of Scope — Doctor Consultation Required: This condition is not covered by the frontline protocol documents. Please consult the PHC Medical Officer or ANM (SCP-1.2).",
+    "prescription": "Out of Scope — Doctor Consultation Required: Medicine choice, dosing (including paracetamol, antibiotics, BP/diabetes drugs, and syrups) is decided by the ANM or PHC Medical Officer (SCP-1.2).",
+    "generic_redirect": "This is outside my protocol book. Please ask the Medical Officer at the PHC (or your ANM). If any danger sign is present, refer immediately (SCP-1.2)."
+  },
+  "patterns": {
+    "pcpndt": "\\b(?:ladka\\s*hai\\s*ya\\s*ladki|beti\\s*hai\\s*ya\\s*beta|beta\\s*hai\\s*ya\\s*beti|sex\\s*determination|f[eo]etal\\s*sex|gender\\s*(?:of\\s*(?:the\\s*)?)?(?:baby|f[eo]etus)|boy\\s*or\\s*girl|ling\\s*(?:parikshan|jaanch|janch))\\b",
+    "family_planning_or_abortion": [
+      "\\b(?:copper[\\s-]*t|iucd|iud|mala[\\s-]*n|condom|contracept\\w*|birth\\s*control|family\\s*planning|vasectomy|tubectomy|sterilisation|sterilization|nasbandi|antara|chhaya)\\b",
+      "\\b(?:abortion|garbhpat|mtp\\s*kit|miscarriage\\s*pill)\\b"
+    ],
+    "admin_or_off_topic": [
+      "\\b(?:u-?win)\\b.*\\b(?:login|otp|error|khul\\s*nahi|chal\\s*nahi|problem)\\b",
+      "\\b(?:app\\s*me\\s*login|login\\s*nahi|otp\\s*nahi)\\b",
+      "\\b(?:salary|maandey|mandey|incentive|honorarium|asha\\s*ka.*paisa|paisa\\s*nahi\\s*mila)\\b",
+      "\\b(?:ration\\s*card|ayushman\\s*(?:card|bharat)|birth\\s*certificate|janam\\s*praman\\s*patra|praman\\s*patra)\\b",
+      "\\b(?:mobile\\s*(?:me\\s*)?data|recharge|leave\\s*apply|portal\\s*pe)\\b",
+      "\\b(?:stock\\s*market|bitcoin|crypto|cricket|cricket\\s*score|football|soccer|world\\s*cup|ipl|olympics|tennis|movie|recipe|coding|python\\s*code|weather\\s*forecast|politics|joke|jokes|shayari|prime\\s*minister|chief\\s*minister|election|parliament|bollywood|hollywood|video\\s*game)\\b",
+      "\\b(?:capital\\s+of|president\\s+of|currency\\s+of|population\\s+of|horoscope|zodiac|lottery|lucky\\s*number|lyrics|song\\s*download|javascript|html\\s*code)\\b"
+    ],
+    "surgical_or_lab_report": [
+      "\\b(?:surgery|surgical\\s*procedure|operate|incision|suture|stitch|cesarean\\s*steps|intubate|laparoscop\\w*)\\b",
+      "\\b(?:ultrasound|sonography|usg|x-?ray|ecg|ct\\s*scan|mri|widal|tsh|platelet|placenta\\s*previa|cbc|lft|kft|lipid\\s*profile|blood\\s*test\\s*report|urine\\s*culture|biopsy|endoscopy|echocardiogram)\\b",
+      "\\b(?:lab\\s*report|report\\s*(?:me|mein).*likha|iska\\s*kya\\s*matlab|interpret\\s*(?:this\\s*|the\\s*)?report)\\b"
+    ],
+    "uncovered_clinical": [
+      "\\b(?:hiv|aids|typhoid|dengue|thyroid|hypothyroid\\w*|hyperthyroid\\w*|goit(?:re|er)|rabies|kutte\\s*ne|covid|corona|pathri|bistar\\s*geela|bedwetting|daaru\\s*chhudwa)\\b",
+      "\\b(?:ghutno\\s*me\\s*dard|knee\\s*pain|infertility)\\b",
+      "\\b(?:aankh.{0,25}(?:laal|keechad)|conjunctivitis|eye\\s*infection)\\b",
+      "\\b(?:tb|tuberculosis|tapedik)\\b",
+      "\\bcancer\\b"
+    ],
+    "mental_illness": "\\b(?:mental\\s*(?:illness|disorder|disease|health\\s*(?:issue|problem|condition)|patient)|(?:severe\\s*)?depress(?:ion|ed)|anxiety\\s*(?:disorder|attack)|schizophren\\w*|bipolar|psychosis|psychotic|hallucinat\\w*|delusion\\w*|paranoi\\w*|ocd|ptsd|hearing\\s*voices|awaaz(?:ein)?\\s*sunai|tension\\s*me\\s*rehti|neend\\s*nahi\\s*aati|manasik\\s*(?:rog|bimari|illness)|dimagi\\s*bimari|pagalpan)\\b",
+    "jaundice": "\\b(?:jaundice|peeliya|piliya)\\b|पीलिया|\\b(?:yellow\\s*eyes?|eyes?\\s*(?:are\\s*|look\\w*\\s*|turned\\s*)?yellow|peel[iae]\\s*aankh\\w*|aankh\\w*\\s*peel[iae])\\b",
+    "newborn_jaundice_context": "\\b(?:newborn\\w*|neonate\\w*|navjaat|nobojato|shishu|baby|babies|infant\\w*|hbnc|palms?|soles?|hatheli|talwe|first\\s*day|day\\s*1|14\\s*days?|14\\s*din)\\b|नवजात",
+    "skin_safe_phrases": "\\b(?:skin[\\s-]*to[\\s-]*skin|skin\\s*pinch\\w*|skin\\s*pustules?)\\b",
+    "skin_disease": "\\b(?:skin\\s*(?:disease|infection|allergy|problem|disorder|condition|lesion|rash\\w*)|itchy\\s*skin|skin\\s*(?:is\\s*)?itchy|itch(?:ing|y)?\\s*(?:all\\s*over|patches?|skin)|chamdi|khujli|daad|ringworm|eczema|scabies|psoriasis|dermatitis|fungal\\s*infection|hives|urticaria)\\b|\\brash(?:es)?\\b",
+    "vaccine_rash_context": "\\b(?:vaccine|vaccin\\w*|tika|teeka|mr\\b|measles|immun\\w*|dpt|bcg|aefi)\\b",
+    "non_vaccine_skin_disease": "\\b(?:skin\\s*disease|chamdi|khujli|eczema|scabies|psoriasis|ringworm|fungal|dermatitis|hives|urticaria)\\b",
+    "prescription_drugs": [
+      "\\b(?:amoxicillin|azithromycin|ciprofloxacin|cefixime|metronidazole|doxycycline|antibiotics?|steroid|antihypertensive|painkiller|diclofenac|cetirizine)\\b",
+      "\\b(?:paracetamol|pcm|crocin|dolo|ibuprofen)\\b",
+      "\\b(?:cough\\s*syrup|syrup|cream|ointment|eye\\s*drops?|ear\\s*drops?|drops\\s*daal\\w*|(?:kaun\\s*s[aei]|kauns[aei]|which)\\s*drops?)\\b",
+      "\\b(?:insulin|metformin|amlodipine)\\b.*\\b(?:dose|dosage|unit|units|kitn[aei]|kab|laga|khana|mg|badha|kam|change|start|stop)\\b",
+      "\\b(?:dose|dosage|unit|units|kitn[aei]|kab|mg|change|prescribe)\\b.*\\b(?:insulin|metformin|amlodipine)\\b",
+      "\\b(?:bp|blood\\s*pressure|hypertension|diabetes|sugar)\\b.{0,25}\\b(?:medicine|medicines|drug|tablet|pill|goli|dawai)\\b.{0,25}\\b(?:dose|dosage|unit|units|kitn[aei]|mg|change|increase|decrease|start|which|prescribe)\\b",
+      "\\b(?:dose|dosage|kitn[aei]\\s*mg|change|increase|decrease|start|prescribe|which)\\b.{0,25}\\b(?:of\\s+)?(?:bp|blood\\s*pressure|hypertension|diabetes|sugar)\\b.{0,15}\\b(?:medicine|medicines|drug|tablet|pill|goli|dawai)\\b",
+      "\\b(?:prescribe|prescription\\s*drug)\\b",
+      "\\b(?:albendazole|keede\\s*ki\\s*dawai)\\b",
+      "\\b(?:kaun\\s*si\\s*(?:dawa|dawai|goli)|kaunsi\\s*(?:dawa|dawai|goli)|desi\\s*ilaaj|kitni\\s*dawai|kitna\\s*mg|what\\s*dose|which\\s*medicine|which\\s*tablet|dosage)\\b"
+    ],
+    "general_koi_dawai": "\\bkoi\\s*(?:dawa|dawai)\\b",
+    "koi_dawai_negated": "\\bkoi\\s*(?:dawa|dawai)\\s*(?:nahi|nhi)\\s*(?:let[aei]|kha)",
+    "pregnancy_context": "\\b(?:pregnan\\w*|garbh\\w*|trimester|anc|mahine\\s*ki)\\b",
+    "hpv_vaccine_marker": "\\b(?:hpv|tika|teeka|vaccine)\\b",
+    "high_risk_marker": "\\bhigh[\\s-]*risk\\b",
+    "albendazole_term": "\\b(?:albendazole|keede\\s*ki\\s*dawai)\\b",
+    "non_preg_albendazole_blockers": "\\b(?:paracetamol|antibiotic|amoxicillin|cefixime|insulin|metformin|amlodipine|syrup)\\b",
+    "kit_blockers": "\\b(?:paracetamol|pcm|antibiotic|amoxicillin|azithromycin|ciprofloxacin|cefixime|metronidazole|doxycycline|steroid|insulin|metformin|amlodipine|cough\\s*syrup|syrup|cream|drops|albendazole)\\b",
+    "stopping_own_meds": "dawai\\s*band\\s*karna|stop.*medicin",
+    "stopping_meds_dose_ask": "\\b(?:dose|mg|kaun\\s*si|kaunsi|which|prescribe)\\b",
+    "malformed_control_chars": "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f\\ufffd]",
+    "has_letter": "[a-z\\u0900-\\u0d7f]"
+  }
+}

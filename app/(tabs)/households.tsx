@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0F7F3',
+    backgroundColor: '#F5F3FF',
     borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: 6,

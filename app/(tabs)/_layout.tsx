@@ -1,5 +1,6 @@
 import { AreaScopeToggle, AppShellTopBar } from '@/components/ui';
 import { t } from '@/data/i18n';
+import { scopeReferralsForWorker } from '@/services/sessionPersistence';
 import { useAppStore } from '@/store/appStore';
 import { palette, radius, spacing } from '@/theme';
 import { router, Tabs, usePathname } from 'expo-router';
@@ -36,7 +37,9 @@ export default function TabLayout() {
   const { language, activeAsha, areaScope, endSession, scopedVisits, referrals } = useAppStore();
 
   const openVisitsCount = scopedVisits.filter((v) => !v.completed).length;
-  const openReferralsCount = referrals.filter((r) => r.status !== 'completed').length;
+  const openReferralsCount = scopeReferralsForWorker(referrals, activeAsha, areaScope).filter(
+    (r) => r.status !== 'completed'
+  ).length;
 
   const navItems = [
     { name: 'index', label: t('home', language), href: '/(tabs)' as const, Icon: House, badge: 0 },
@@ -236,6 +239,18 @@ export default function TabLayout() {
           </View>
         </View>
       </SafeAreaInsetsContext.Provider>
+      {!pathname.startsWith('/assistant') && (
+        <TouchableOpacity
+          testID="floating-bot-btn"
+          style={[styles.floatingBotBtn, { bottom: isWide ? 24 : 76 + insets.bottom }]}
+          onPress={() => router.push('/(tabs)/assistant')}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Open AI Assistant"
+        >
+          <Bot size={20} color="#FFFFFF" strokeWidth={2.2} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -271,11 +286,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   workerCard: {
-    backgroundColor: '#F4F8F6',
+    backgroundColor: '#F8FAFC',
     borderRadius: radius.md,
     padding: spacing.sm,
     borderWidth: 1,
-    borderColor: '#DCEAE2',
+    borderColor: '#E2E8F0',
     marginBottom: spacing.sm,
   },
   workerTop: {
@@ -303,7 +318,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#C6E3D6',
+    borderColor: '#C7D2FE',
   },
   switchChipText: {
     fontSize: 11,
@@ -314,7 +329,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     paddingTop: spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: '#E1EDE6',
+    borderTopColor: '#E2E8F0',
     gap: 6,
   },
   scopeLabel: {
@@ -354,7 +369,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   navItemActive: {
-    backgroundColor: '#E7F3EC',
+    backgroundColor: '#EEF2FF',
   },
   navLabel: {
     flex: 1,
@@ -388,7 +403,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
   },
   mainPaneWide: {
-    backgroundColor: '#EDF2EF',
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
   },
   contentFrame: {
@@ -401,5 +416,23 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: palette.border,
+  },
+  floatingBotBtn: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 50,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: palette.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
   },
 });

@@ -1,0 +1,110 @@
+[
+  {
+    "doc_id": "ANC-01",
+    "title": "Antenatal Care (ANC) Standard Protocol",
+    "section": "1.1 Antenatal Visit Schedule & Registration",
+    "page": 4,
+    "category": "antenatal",
+    "keywords": ["anc", "antenatal", "pregnant", "pregnancy", "checkup", "visit", "trimester", "garbhavati", "registration", "mcp"],
+    "content": "Register every pregnant woman as early as possible in the first trimester (within 12 weeks) and issue the Mother and Child Protection (MCP) card. Ensure a minimum of 4 ANC checkups: 1st visit in 1st trimester (within 12 weeks), 2nd visit in 2nd trimester (14–26 weeks), 3rd visit in 3rd trimester (28–34 weeks), and 4th visit (36 weeks–term). High-risk pregnancies require monthly or bi-weekly visits at the PHC/CHC."
+  },
+  {
+    "doc_id": "ANC-02",
+    "title": "Antenatal Care (ANC) Standard Protocol",
+    "section": "1.2 IFA, Calcium, and Tetanus (Td) Prophylaxis",
+    "page": 6,
+    "category": "antenatal",
+    "keywords": ["ifa", "iron", "folic acid", "calcium", "tt", "td", "tetanus", "anaemia", "hb", "hemoglobin", "khoon ki kami", "tablet"],
+    "content": "Start Folic Acid (400 mcg) in the 1st trimester. From the 2nd trimester (14 weeks onwards), give 1 IFA tablet daily (60 mg elemental iron + 500 mcg folic acid) for at least 180 days, plus 180 days postpartum; double the dose (2 tablets/day) if Hb is 7–10.9 g/dL (moderate anaemia), and refer immediately if Hb < 7 g/dL (severe anaemia). Give Calcium 500 mg twice daily from 14 weeks onwards (take separately from IFA). Administer Td-1 as early as possible and Td-2 after 4 weeks (or a single Td-Booster if previous pregnancy was within 3 years)."
+  },
+  {
+    "doc_id": "ANC-03",
+    "title": "Antenatal Care (ANC) Standard Protocol",
+    "section": "1.3 High-Risk Pregnancy Identification",
+    "page": 9,
+    "category": "antenatal",
+    "keywords": ["high risk", "hrp", "caesarean", "c-section", "twins", "bp", "hypertension", "previous", "delivery plan", "pmsma"],
+    "content": "Flag as High-Risk Pregnancy (HRP) if: BP >= 140/90 mmHg, Hb < 7 g/dL, previous caesarean section or stillbirth, age < 18 or > 35 years, multiple pregnancy (twins), gestational diabetes, or malpresentation after 34 weeks. All HRP cases must be examined by a Medical Officer under PMSMA (9th of every month) and have an institutional delivery plan by week 34."
+  },
+  {
+    "doc_id": "IMM-01",
+    "title": "National Immunisation Schedule (UIP)",
+    "section": "2.1 Birth & First Year Routine Vaccines (0–12 Months)",
+    "page": 12,
+    "category": "immunisation",
+    "keywords": ["immunisation", "immunization", "vaccine", "vaccination", "teeka", "bcg", "opv", "polio", "pentavalent", "rotavirus", "pcv", "mr", "measles", "birth", "6 weeks", "10 weeks", "14 weeks", "9 months"],
+    "content": "At Birth: BCG, OPV-0, Hepatitis B (birth dose within 24 hours). At 6 Weeks: OPV-1, Pentavalent-1, Rotavirus-1, fIPV-1, PCV-1. At 10 Weeks: OPV-2, Pentavalent-2, Rotavirus-2. At 14 Weeks: OPV-3, Pentavalent-3, fIPV-2, Rotavirus-3, PCV-2. At 9 Completed Months: MR-1 (Measles-Rubella), JE-1 (in endemic districts), PCV-Booster, and Vitamin A (1st dose, 1 lakh IU). Record every dose on the MCP card and counterfoil."
+  },
+  {
+    "doc_id": "IMM-02",
+    "title": "National Immunisation Schedule (UIP)",
+    "section": "2.2 Booster Doses & AEFI Counselling (16–24 Months & Beyond)",
+    "page": 15,
+    "category": "immunisation",
+    "keywords": ["booster", "dpt", "mr-2", "vitamin a", "16 months", "24 months", "5 years", "aefi", "fever after vaccine", "paracetamol"],
+    "content": "At 16–24 Months: MR-2, OPV-Booster, DPT-Booster-1, JE-2 (endemic), Vitamin A (2nd dose, 2 lakh IU; repeat every 6 months up to 5 years). At 5–6 Years: DPT-Booster-2. At 10 & 16 Years: Td. Counsel parents on common mild reactions (low fever, local swelling) and advise paracetamol drops per weight chart only if needed; instruct them to return immediately if the child develops high fever, inconsolable crying, or breathing difficulty (AEFI)."
+  },
+  {
+    "doc_id": "DNG-01",
+    "title": "Obstetric & Maternal Danger Signs Protocol",
+    "section": "3.1 Pregnancy & Postpartum Emergency Referral",
+    "page": 19,
+    "category": "danger_signs",
+    "keywords": ["bleeding", "vaginal bleeding", "hemorrhage", "khoon", "convulsions", "fits", "eclampsia", "daure", "blurred vision", "severe headache", "swelling", "water broke", "foul discharge", "108"],
+    "content": "Immediate referral danger signs in pregnancy or within 42 days postpartum: (1) Any vaginal bleeding during pregnancy or heavy bleeding after delivery, (2) Convulsions/fits or severe headache with blurred vision and facial/hand swelling (pre-eclampsia/eclampsia), (3) BP >= 160/110 mmHg, (4) High fever with chills or foul-smelling discharge, (5) Severe abdominal pain or leaking fluid before labour, (6) Absent fetal movements. Action: Call 108 ambulance immediately, keep woman lying on her left side (or legs raised if bleeding without unconsciousness), give nothing by mouth if unconscious, and accompany or send compact referral slip."
+  },
+  {
+    "doc_id": "DNG-02",
+    "title": "Newborn & Young Infant Danger Signs (HBNC)",
+    "section": "3.2 Danger Signs in Newborns (0–59 Days)",
+    "page": 23,
+    "category": "danger_signs",
+    "keywords": ["newborn", "infant", "baby", "breathing", "fast breathing", "60 breaths", "chest indrawing", "grunting", "blue lips", "hypothermia", "cold", "not feeding", "lethargic", "umbilical", "jaundice"],
+    "content": "Refer ANY newborn (0–59 days) urgently to a SNCU/FRU/District Hospital if any danger sign is present: (1) Fast breathing (>= 60 breaths/minute), (2) Severe chest indrawing or grunting, (3) Cyanosis (blue lips or tongue), (4) Not able to feed or stopped feeding well, (5) Lethargic or unconscious, (6) Convulsions, (7) Fever >= 37.5°C (99.5°F) or hypothermia < 35.5°C (95.9°F), (8) Umbilical redness extending to skin or pus, (9) Yellow palms/soles (severe jaundice). Keep baby warm via skin-to-skin contact (KMC) during transport."
+  },
+  {
+    "doc_id": "MAL-01",
+    "title": "Child Growth Monitoring & Malnutrition (SAM/MAM)",
+    "section": "4.1 Screening with Weight-for-Age & MUAC Tape",
+    "page": 27,
+    "category": "malnutrition",
+    "keywords": ["malnutrition", "underweight", "weight", "growth chart", "muac", "sam", "mam", "wasting", "oedema", "edema", "swelling feet", "anganwadi", "nrc", "kuposhan"],
+    "content": "Plot weight-for-age on the MCP growth chart every month at the Anganwadi (VHND). Yellow zone (-2 SD to -3 SD) indicates Moderate Underweight (MAM): counsel on age-appropriate energy-dense complementary feeding (add oil/ghee, mashed dal, egg/milk) and Anganwadi take-home ration. Red zone (< -3 SD), MUAC < 11.5 cm (in children 6–59 months), visible severe wasting, or bilateral pitting oedema of feet indicates Severe Acute Malnutrition (SAM): refer immediately to the Nutrition Rehabilitation Centre (NRC) or PHC Medical Officer."
+  },
+  {
+    "doc_id": "NCD-01",
+    "title": "NCD Screening & Follow-up (Hypertension & Diabetes)",
+    "section": "5.1 Blood Pressure Measurement & Referral Thresholds",
+    "page": 31,
+    "category": "ncd",
+    "keywords": ["bp", "blood pressure", "hypertension", "high bp", "140/90", "160/110", "ncd", "headache", "chest pain", "followup"],
+    "content": "Screen all adults >= 30 years. Seat the patient quietly for 5 minutes with arm at heart level before measuring BP; take two readings 5 minutes apart. If BP >= 140/90 mmHg, record both readings and refer to the PHC/HWC for confirmation and treatment initiation. For known hypertensive patients: check medicine adherence monthly, counsel on low-salt diet (< 5 g/day) and physical activity. If BP >= 180/110 mmHg (or >= 160/110 with chest pain, breathlessness, or neurological symptoms), refer urgently the same day."
+  },
+  {
+    "doc_id": "NCD-02",
+    "title": "NCD Screening & Follow-up (Hypertension & Diabetes)",
+    "section": "5.2 Diabetes Screening & Uncontrolled Sugar Follow-up",
+    "page": 34,
+    "category": "ncd",
+    "keywords": ["diabetes", "sugar", "blood sugar", "glucose", "rbs", "fbs", "random", "foot ulcer", "uncontrolled", "madhumeh"],
+    "content": "Screen adults >= 30 years using Random Blood Sugar (RBS) glucometer test. If RBS >= 140 mg/dL, refer to the PHC/HWC for Fasting/Post-prandial confirmation. For known diabetic patients on medication: check adherence, inspect feet for ulcers/numbness, and counsel on avoiding sugary drinks and refined carbs. Refer to PHC if RBS >= 250 mg/dL, or urgently if the patient has vomiting, drowsiness, rapid breathing, or infected foot ulcers."
+  },
+  {
+    "doc_id": "ORS-01",
+    "title": "Diarrhoea (ORS + Zinc) & Fever Management",
+    "section": "6.1 ORS Preparation & Zinc Supplementation",
+    "page": 38,
+    "category": "ors_fever",
+    "keywords": ["ors", "diarrhoea", "diarrhea", "loose motion", "dast", "dehydration", "zinc", "vomiting", "sunken eyes", "skin pinch"],
+    "content": "For acute watery diarrhoea without severe dehydration: dissolve 1 full packet of WHO-ORS in 1 litre of clean drinking water (use within 24 hours; do not boil after mixing). Give sips frequently after every loose stool (50–100 mL for < 2 years; 100–200 mL for 2–10 years). Give Zinc dispersible tablets for 14 days (10 mg/day for 2–6 months; 20 mg/day for >= 6 months). Continue breastfeeding and feeding. Refer immediately if: sunken eyes, skin pinch goes back very slowly (> 2 seconds), lethargic/unable to drink, or blood in stool."
+  },
+  {
+    "doc_id": "FEV-01",
+    "title": "Diarrhoea (ORS + Zinc) & Fever Management",
+    "section": "6.2 Fever Assessment, Paracetamol & Malaria RDT",
+    "page": 41,
+    "category": "ors_fever",
+    "keywords": ["fever", "bukhar", "temperature", "paracetamol", "malaria", "rdt", "chills", "rash", "stiff neck", "dengue", "jwaram"],
+    "content": "For fever: check temperature, perform Malaria Rapid Diagnostic Test (RDT) in endemic areas, and assess for danger signs. Advise tepid sponging and oral fluids. For uncomplicated fever, ASHA/ANM may provide age-appropriate Paracetamol per standard kit chart while awaiting PHC review. Refer IMMEDIATELY if fever is accompanied by: stiff neck, convulsions, altered consciousness, petechial rash/bleeding, severe breathlessness, or fever in an infant < 2 months. Never dispense antibiotics without a doctor's prescription."
+  }
+]
